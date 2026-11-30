@@ -578,8 +578,8 @@ watch(
   --wine: #70273b;
   --deep: #431c2a;
   --gold: #c69a4b;
-  --line: #e8e4dd;
-  --muted: #777d85;
+  --line: var(--siip-line);
+  --muted: var(--siip-muted);
 
   position: fixed;
   inset: 0;
@@ -589,7 +589,7 @@ watch(
   justify-content: center;
   align-items: center;
 
-  padding: 20px;
+  padding: 16px;
   background: rgba(23, 17, 24, .72);
   backdrop-filter: blur(6px);
 }
@@ -605,7 +605,7 @@ watch(
 
   background: white;
   border: 1px solid #e7dfe1;
-  border-radius: 18px;
+  border-radius: var(--siip-radius-modal);
   overflow: hidden;
 
   box-shadow:
@@ -618,9 +618,9 @@ watch(
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 20px;
+  gap: 16px;
 
-  padding: 26px 32px;
+  padding: 24px 32px;
 
   background:
     linear-gradient(
@@ -638,9 +638,9 @@ watch(
 
 .institucional {
   display: block;
-  color: #a17738;
+  color: var(--siip-gold-ink);
 
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: .12em;
 }
@@ -650,7 +650,7 @@ watch(
   margin-top: 14px;
 
   color: #8e6d78;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: .08em;
 }
@@ -667,17 +667,17 @@ watch(
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
 }
 
 .clave {
-  padding: 8px 11px;
+  padding: 8px 12px;
 
   background: var(--wine);
   color: white;
   border-radius: 7px;
 
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: .03em;
 }
@@ -686,19 +686,6 @@ watch(
   flex-shrink: 0;
   width: 37px;
   height: 37px;
-
-  border: 0;
-  border-radius: 9px;
-
-  background: #f4eaed;
-  color: var(--wine);
-
-  font-size: 25px;
-  cursor: pointer;
-}
-
-.cerrar:hover {
-  background: #ead6de;
 }
 
 /* SEMÁFORO */
@@ -711,7 +698,7 @@ watch(
   padding: 8px 12px;
   border-radius: 30px;
 
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 800;
 }
 
@@ -764,7 +751,7 @@ watch(
   grid-template-columns: repeat(3, minmax(0, 1fr));
 
   gap: 0;
-  padding: 0 25px;
+  padding: 0 24px;
 
   background: #faf8f6;
   border-bottom: 1px solid var(--line);
@@ -776,16 +763,16 @@ watch(
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
 
   min-width: 0;
-  padding: 19px 10px;
+  padding: 16px 8px;
 
   border: 0;
   background: transparent;
 
   color: #746c72;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 800;
 
   cursor: pointer;
@@ -829,7 +816,7 @@ watch(
   background: #f0e7e9;
 
   color: #946c78;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .ficha-tab.activo .tab-numero {
@@ -842,14 +829,14 @@ watch(
 .ficha-body {
   flex: 1;
   min-height: 0;
-  padding: 26px 32px 30px;
+  padding: 24px 32px 32px;
 
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 .ficha-body:focus-visible {
-  outline: 2px solid var(--gold);
+  outline: 2px solid var(--siip-focus);
   outline-offset: -2px;
 }
 
@@ -874,7 +861,7 @@ watch(
 .seccion-heading {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   margin-bottom: 23px;
 }
 
@@ -904,7 +891,7 @@ watch(
   margin: 0;
 
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
 }
 
@@ -914,13 +901,13 @@ watch(
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 
-  gap: 13px;
+  gap: 12px;
 }
 
 .dato {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
 
   min-width: 0;
   padding: 16px;
@@ -936,7 +923,7 @@ watch(
 
 .dato-label {
   color: #8c737c;
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: .06em;
 }
@@ -954,7 +941,7 @@ watch(
 .bloque-texto {
   margin-top: 20px;
 
-  padding: 20px;
+  padding: 16px;
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 11px;
@@ -963,7 +950,7 @@ watch(
 .bloque-titulo {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .marcador {
@@ -985,7 +972,7 @@ watch(
   margin: 13px 0 0;
 
   color: #555b64;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.85;
   white-space: pre-line;
   overflow-wrap: anywhere;
@@ -999,10 +986,10 @@ watch(
 
 .aviso-metodologico {
   display: flex;
-  gap: 13px;
+  gap: 12px;
 
   margin-top: 22px;
-  padding: 17px;
+  padding: 16px;
 
   border-left: 3px solid var(--gold);
   border-radius: 0 10px 10px 0;
@@ -1021,21 +1008,21 @@ watch(
   border: 1px solid var(--gold);
   border-radius: 50%;
 
-  color: #9e7833;
+  color: var(--siip-gold-ink);
   font-weight: 800;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .aviso-metodologico strong {
   color: var(--deep);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .aviso-metodologico p {
   margin: 7px 0 0;
 
   color: #6f6964;
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.8;
 }
 
@@ -1043,10 +1030,10 @@ watch(
 
 .estado-publicacion {
   display: flex;
-  gap: 13px;
+  gap: 12px;
 
   margin-top: 22px;
-  padding: 18px;
+  padding: 16px;
 
   border-radius: 10px;
   background: #f2f3f5;
@@ -1095,19 +1082,19 @@ watch(
   margin: 8px 0;
 
   color: #5d626a;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.7;
 }
 
 .estado-publicacion small {
   color: #777d85;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .aclaracion {
   margin-top: 18px;
   color: #7b8087;
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.8;
 }
 
@@ -1128,57 +1115,40 @@ watch(
 
 .ficha-footer > span {
   color: var(--muted);
-  font-size: 11px;
-}
-
-.btn-cerrar {
-  padding: 11px 19px;
-  border: 1px solid var(--wine);
-  border-radius: 8px;
-
-  background: var(--wine);
-  color: white;
-
-  font-size: 12px;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.btn-cerrar:hover {
-  background: var(--deep);
+  font-size: 13px;
 }
 
 /* RESPONSIVE */
 
 @media (max-width: 680px) {
   .ficha-overlay {
-    padding: 7px;
+    padding: 8px;
   }
 
   .ficha-modal {
     max-height: 97vh;
-    border-radius: 12px;
+    border-radius: var(--siip-radius-modal);
   }
 
   .ficha-header {
-    padding: 20px 16px;
+    padding: 16px 16px;
   }
 
   .ficha-tabs {
-    padding: 0 5px;
+    padding: 0 4px;
   }
 
   .ficha-tab {
     flex-direction: column;
-    gap: 6px;
+    gap: 4px;
 
-    padding: 12px 5px;
-    font-size: 10px;
+    padding: 12px 4px;
+    font-size: 13px;
     text-align: center;
   }
 
   .ficha-body {
-    padding: 20px 16px;
+    padding: 16px 16px;
   }
 
   .seccion-heading h3 {
@@ -1190,7 +1160,7 @@ watch(
   }
 
   .ficha-footer {
-    padding: 14px 16px;
+    padding: 12px 16px;
   }
 }
 

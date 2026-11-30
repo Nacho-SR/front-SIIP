@@ -67,8 +67,24 @@ test('PostgreSQL: activación, bloqueos, rollback, concurrencia, desactivación 
     const saved = await repo.find(ficha.id); assert.equal(saved.historial.length, 3);
     assert.equal(saved.historial[1].primerPeriodo, '2026-12-01'); assert.equal(saved.historial[0].primerPeriodo, '2027-01-01');
     assert.equal(saved.historial.filter(a => !a.desactivadoEn).length, 1);
+    await indicators.changeStatus(ficha.id, false, admin.id);
+    await pool.query(await readFile(new URL('../sql/010_metodologia_configurable.sql', import.meta.url), 'utf8'));
+    const calculo = { tipo: 'porcentaje_parte_total', numerador: { origen: 'periodica', variableId: v2.variables[0].id }, denominador: { origen: 'periodica', variableId: v2.variables[1].id } };
+    const semaforo = { tipo: 'bandas', sentido: 'ascendente', amarillo: '75', verde: '90', incluyeAmarillo: false, incluyeVerde: true };
+    const pendiente = await methods.save(ficha.id, { version: 2, versionVariables: v2.version,
+      regla: { tipo: 'configurable', calculo: { tipo: 'variacion', actual: calculo.numerador,
+        anterior: { origen: 'historica', variableId: v2.variables[0].id, periodo: 'periodo_anterior' }, factor: '100' }, semaforo } }, admin.id);
+    assert.equal((await repo.find(ficha.id)).puedeActivar, false);
+    await assert.rejects(repo.activate(ficha.id, { metodologiaId: pendiente.metodologias[0].id, primerPeriodo: '2027-02-01' }, admin.id), { codigo: 'ACTIVACION_INCOMPLETA' });
+    const compatible = await methods.save(ficha.id, { version: 3, versionVariables: v2.version, regla: { tipo: 'configurable', calculo, semaforo } }, admin.id);
+    assert.equal((await repo.find(ficha.id)).puedeActivar, true);
+    assert.equal((await methods.simulate(ficha.id, { versionVariables: v2.version, regla: compatible.metodologias[0].regla,
+      valores: { numerador: '75', denominador: '100' } })).semaforo, 'rojo');
+    await repo.activate(ficha.id, { metodologiaId: compatible.metodologias[0].id, primerPeriodo: '2027-02-01' }, admin.id);
+    await assert.rejects(methods.save(ficha.id, { version: 4, versionVariables: v2.version, regla: compatible.metodologias[0].regla }, admin.id), { codigo: 'INDICADOR_ACTIVO' });
+    const finalState = await repo.find(ficha.id);
     await pool.end(); pool = createPool(connection.toString());
-    assert.deepEqual(await createActivacionRepository(pool, () => new Date('2026-11-17T18:00:00Z')).find(ficha.id), saved);
+    assert.deepEqual(await createActivacionRepository(pool, () => new Date('2026-11-17T18:00:00Z')).find(ficha.id), finalState);
   } finally {
     await pool?.end();
     if (created && /^siip_test_[a-f0-9]{32}$/.test(schema)) await database.query(`DROP SCHEMA "${schema}" CASCADE`);

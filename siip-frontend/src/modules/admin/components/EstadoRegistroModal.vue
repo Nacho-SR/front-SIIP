@@ -289,7 +289,7 @@ useDialogFocus(
   z-index: 1500;
   display: grid;
   place-items: center;
-  padding: 20px;
+  padding: 16px;
   background: rgba(24, 19, 27, 0.7);
   backdrop-filter: blur(5px);
   font-family: Manrope, sans-serif;
@@ -303,13 +303,14 @@ useDialogFocus(
   width: min(520px, 100%);
   max-height: 92dvh;
   overflow-y: auto;
-  border-radius: 16px;
+  border-radius: var(--siip-radius-modal);
   background: white;
   box-shadow: 0 25px 75px #0003;
 }
 
 .estado-modal:focus {
-  outline: none;
+  outline: 3px solid var(--siip-focus);
+  outline-offset: 3px;
 }
 
 /* ============================================
@@ -319,8 +320,8 @@ useDialogFocus(
 .estado-header {
   display: flex;
   justify-content: space-between;
-  gap: 15px;
-  padding: 24px;
+  gap: 16px;
+  padding: var(--siip-panel-padding);
   border-bottom: 3px solid #c69a4b;
   background: linear-gradient(
     120deg,
@@ -330,8 +331,8 @@ useDialogFocus(
 }
 
 .eyebrow {
-  color: #a27b3d;
-  font-size: 10px;
+  color: var(--siip-gold-ink);
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.1em;
 }
@@ -349,12 +350,6 @@ useDialogFocus(
 .cerrar {
   width: 34px;
   height: 34px;
-  border: 0;
-  border-radius: 8px;
-  background: #f0e4e8;
-  color: #70273b;
-  font-size: 23px;
-  cursor: pointer;
 }
 
 /* ============================================
@@ -363,8 +358,8 @@ useDialogFocus(
 
 .estado-contenido {
   display: grid;
-  gap: 20px;
-  padding: 24px;
+  gap: 16px;
+  padding: var(--siip-panel-padding);
 }
 
 /* ============================================
@@ -373,16 +368,16 @@ useDialogFocus(
 
 .registro-info {
   display: grid;
-  gap: 7px;
+  gap: 8px;
   padding: 16px;
   border: 1px solid #cbddea;
-  border-radius: 10px;
+  border-radius: var(--siip-radius-panel);
   background: #f3f8fb;
 }
 
 .registro-info span {
   color: #245a81;
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 800;
 }
 
@@ -401,9 +396,9 @@ useDialogFocus(
 ============================================ */
 
 .estado-aviso {
-  padding: 15px;
+  padding: 16px;
   border-left: 4px solid #b34a58;
-  border-radius: 8px;
+  border-radius: var(--siip-radius-panel);
   background: #fff3f3;
 }
 
@@ -414,13 +409,13 @@ useDialogFocus(
 
 .estado-aviso strong {
   color: #431c2a;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .estado-aviso p {
   margin: 8px 0 0;
   color: #686d76;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.7;
 }
 
@@ -433,7 +428,7 @@ useDialogFocus(
   border-radius: 8px;
   color: #9f273b;
   background: #fff0f2;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 /* ============================================
@@ -443,46 +438,13 @@ useDialogFocus(
 .estado-acciones {
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 8px;
   padding-top: 16px;
   border-top: 1px solid #ece6e7;
 }
 
-.estado-acciones button {
-  padding: 11px 16px;
-  border-radius: 9px;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.btn-cancelar {
-  border: 1px solid #e3d6d9;
-  background: #faf6f7;
-  color: #70273b;
-}
-
-.btn-confirmar {
-  border: 1px solid #a53248;
-  background: #a53248;
-  color: white;
-}
-
-.btn-confirmar.reactivar {
-  border-color: #245a81;
-  background: #245a81;
-}
-
-.estado-acciones button:focus-visible,
-.cerrar:focus-visible {
-  outline: 2px solid #c69a4b;
-  outline-offset: 2px;
-}
-
 button:disabled {
   opacity: 0.5;
-  cursor: not-allowed;
 }
 
 /* ============================================
@@ -492,7 +454,7 @@ button:disabled {
 @media (max-width: 480px) {
   .estado-contenido,
   .estado-header {
-    padding: 17px;
+    padding: var(--siip-panel-padding);
   }
 
   .estado-acciones button {

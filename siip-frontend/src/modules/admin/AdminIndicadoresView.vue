@@ -326,21 +326,25 @@ onMounted(() => {
 
     <div class="filtros-indicadores">
 
-      <input
-        v-model="busqueda"
-        type="search"
-        aria-label="Buscar indicadores"
-        placeholder="Buscar clave, nombre, agrupación o familia..."
-      />
+      <label class="busqueda-indicadores">Buscar indicador
+        <input
+          v-model="busqueda"
+          type="search"
+          aria-label="Buscar indicadores"
+          placeholder="Buscar clave, nombre, agrupación o familia..."
+        />
+      </label>
 
-      <select
-        v-model="filtro"
-        aria-label="Filtrar indicadores por estado"
-      >
-        <option value="todos">Todos</option>
-        <option value="activos">Activos</option>
-        <option value="inactivos">Inactivos</option>
-      </select>
+      <label>Estado
+        <select
+          v-model="filtro"
+          aria-label="Filtrar indicadores por estado"
+        >
+          <option value="todos">Todos</option>
+          <option value="activos">Activos</option>
+          <option value="inactivos">Inactivos</option>
+        </select>
+      </label>
 
       <button
         type="button"
@@ -383,7 +387,9 @@ onMounted(() => {
          TABLA DE INDICADORES
     ====================================== -->
 
-    <div v-else class="tabla-scroll">
+    <div v-else>
+    <p class="tabla-ayuda">Desplaza la tabla hacia los lados para ver todas las columnas y acciones.</p>
+    <div class="tabla-scroll" tabindex="0" role="region" aria-label="Tabla de indicadores; desplazamiento horizontal disponible">
       <table>
         <thead>
           <tr>
@@ -585,6 +591,7 @@ onMounted(() => {
         </tbody>
       </table>
     </div>
+    </div>
 
     <!-- =====================================
          MODAL DE DESACTIVACIÓN
@@ -612,12 +619,12 @@ onMounted(() => {
   min-height: 44px;
   margin-top: 4px;
   color: var(--blue-dark);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.preparacion-link:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.preparacion-link:focus-visible { outline: 3px solid var(--siip-focus); outline-offset: 3px; }
 /* ============================================
    CONTADORES DE INDICADORES
 ============================================ */
@@ -631,9 +638,9 @@ onMounted(() => {
 
 .contador-indicador {
   display: grid;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
-  padding: 14px;
+  padding: 12px;
 
   border: 1px solid #e6ebef;
   border-radius: 10px;
@@ -647,8 +654,8 @@ onMounted(() => {
 }
 
 .contador-indicador span {
-  color: #757b85;
-  font-size: 11px;
+  color: var(--siip-muted);
+  font-size: 13px;
 }
 
 .contador-indicador strong {
@@ -665,25 +672,16 @@ onMounted(() => {
 .filtros-indicadores {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
   margin: 20px 0;
+  align-items: end;
 }
 
-.filtros-indicadores input {
-  flex: 1;
-  min-width: 200px;
+.filtros-indicadores label { display: grid; gap: 8px; min-width: 0; font-size: 13px; font-weight: 700; }
+.filtros-indicadores .busqueda-indicadores {
+  flex: 1 1 260px;
 }
-
-.filtros-indicadores input,
-.filtros-indicadores select {
-  padding: 10px 12px;
-  border: 1px solid #d7dfe5;
-  border-radius: 9px;
-  background: #fff;
-  color: #34383f;
-  font: inherit;
-  font-size: 12px;
-}
+.filtros-indicadores input { width: 100%; }
 
 /* ============================================
    TABLA
@@ -692,6 +690,7 @@ onMounted(() => {
 th:last-child {
   text-align: center;
 }
+table { min-width: 1040px; }
 
 /* ============================================
    ACCIONES
@@ -709,14 +708,6 @@ th:last-child {
   place-items: center;
   width: 36px;
   height: 36px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 9px;
-  cursor: pointer;
-
-  transition:
-    transform 0.2s ease,
-    box-shadow 0.2s ease;
 }
 
 .accion-icono svg {
@@ -724,39 +715,8 @@ th:last-child {
   height: 17px;
 }
 
-.accion-icono.variables {
-  background: #f1eefb;
-  color: #635099;
-}
-
-.accion-icono.editar {
-  background: #eef5fa;
-  color: #245a81;
-}
-
-.accion-icono.desactivar {
-  background: #fff0f2;
-  color: #962c43;
-}
-
-.accion-icono.reactivar {
-  background: #eaf7f0;
-  color: #24624c;
-}
-
-.accion-icono:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 8%);
-}
-
 .accion-icono:disabled {
   opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.accion-icono:focus-visible {
-  outline: 2px solid #c69a4b;
-  outline-offset: 2px;
 }
 
 /* ============================================
@@ -769,12 +729,12 @@ th:last-child {
   }
 
   .contador-indicador {
-    padding: 11px 9px;
+    padding: 12px 8px;
     border-radius: 9px;
   }
 
   .contador-indicador span {
-    font-size: 10px;
+    font-size: 13px;
   }
 
   .contador-indicador strong {

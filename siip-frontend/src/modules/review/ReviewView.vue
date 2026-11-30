@@ -546,7 +546,39 @@ function etiquetaAccion(estado: string): string {
       <!-- TABLA -->
       <!-- ==================================== -->
 
-      <div class="table-wrapper">
+      <div v-if="expedientesFiltrados.length === 0" class="empty-state" role="status">
+        <div class="empty-content">
+          <div class="empty-symbol">
+            ◫
+          </div>
+
+          <h3>
+            {{
+              totalExpedientes === 0
+                ? 'Todavía no hay expedientes'
+                : 'No se encontraron coincidencias'
+            }}
+          </h3>
+
+          <p>
+            {{
+              totalExpedientes === 0
+                ? 'No hay expedientes disponibles para mostrar.'
+                : 'Modifica los filtros para consultar otros expedientes.'
+            }}
+          </p>
+
+          <button
+            v-if="totalExpedientes > 0"
+            type="button"
+            class="clear-button"
+            @click="limpiarFiltros"
+          >
+            Mostrar todos los expedientes
+          </button>
+        </div>
+      </div>
+      <div v-else class="table-wrapper" tabindex="0" role="region" aria-label="Tabla de seguimiento; desplazamiento horizontal disponible">
         <table>
           <thead>
             <tr>
@@ -640,44 +672,7 @@ function etiquetaAccion(estado: string): string {
 
             </tr>
 
-            <!-- SIN EXPEDIENTES -->
-            <tr v-if="expedientesFiltrados.length === 0">
-              <td
-                colspan="7"
-                class="empty-state"
-              >
-                <div class="empty-content">
-                  <div class="empty-symbol">
-                    ◫
-                  </div>
 
-                  <h3>
-                    {{
-                      totalExpedientes === 0
-                        ? 'Todavía no hay expedientes'
-                        : 'No se encontraron coincidencias'
-                    }}
-                  </h3>
-
-                  <p>
-                    {{
-                      totalExpedientes === 0
-                        ? 'Envía una captura para que aparezca en esta bandeja.'
-                        : 'Modifica los filtros para consultar otros expedientes.'
-                    }}
-                  </p>
-
-                  <button
-                    v-if="totalExpedientes > 0"
-                    type="button"
-                    class="clear-button"
-                    @click="limpiarFiltros"
-                  >
-                    Mostrar todos los expedientes
-                  </button>
-                </div>
-              </td>
-            </tr>
 
           </tbody>
         </table>
@@ -705,8 +700,8 @@ function etiquetaAccion(estado: string): string {
   --deep: #431c2a;
   --gold: #c69a4b;
   --green: #356e58;
-  --muted: #777d85;
-  --line: #e8e4dd;
+  --muted: var(--siip-muted);
+  --line: var(--siip-line);
 
   max-width: 1540px;
   margin: 0 auto;
@@ -731,8 +726,8 @@ function etiquetaAccion(estado: string): string {
 }
 
 .eyebrow {
-  color: #a17738;
-  font-size: 11px;
+  color: var(--siip-gold-ink);
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: .12em;
 }
@@ -763,11 +758,11 @@ h2 {
 }
 
 .demo-tag {
-  padding: 9px 13px;
+  padding: 8px 12px;
   background: #f4eee5;
   color: var(--wine);
   border-radius: 9px;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 750;
 }
 
@@ -778,7 +773,7 @@ h2 {
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 17px;
+  gap: 16px;
   margin-bottom: 22px;
 }
 
@@ -786,14 +781,14 @@ h2 {
 .panel {
   background: white;
   border: 1px solid var(--line);
-  border-radius: 15px;
+  border-radius: var(--siip-radius-panel);
   box-shadow: 0 12px 35px #382c260a;
 }
 
 .stat-card {
   position: relative;
   overflow: hidden;
-  padding: 23px;
+  padding: 24px;
 }
 
 .stat-card::before {
@@ -808,7 +803,7 @@ h2 {
 .stat-card small {
   display: block;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .stat-card strong {
@@ -823,51 +818,28 @@ h2 {
 /* ========================================= */
 
 .panel {
-  padding: 25px;
+  padding: var(--siip-panel-padding);
 }
 
 .panel-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
 }
 
 .total-chip {
-  padding: 9px 12px;
+  padding: 8px 12px;
   border-radius: 9px;
   background: #f7f1f3;
   color: var(--wine);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 800;
 }
 
 /* ========================================= */
 /* BOTONES */
 /* ========================================= */
-
-.refresh-button,
-.open-button,
-.clear-button {
-  border: 0;
-  border-radius: 9px;
-  background: #f3eee6;
-  color: var(--wine);
-  font-size: 12px;
-  font-weight: 750;
-  padding: 11px 14px;
-  cursor: pointer;
-  transition:
-    background .2s,
-    transform .2s;
-}
-
-.refresh-button:hover,
-.open-button:hover,
-.clear-button:hover {
-  background: #e9ded1;
-  transform: translateY(-1px);
-}
 
 .open-button {
   white-space: nowrap;
@@ -885,7 +857,7 @@ h2 {
     minmax(150px, .8fr)
     auto;
   align-items: end;
-  gap: 14px;
+  gap: 12px;
   margin-top: 24px;
 }
 
@@ -894,28 +866,14 @@ h2 {
   gap: 8px;
   min-width: 0;
   color: #48444a;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 750;
 }
 
 .filters input,
 .filters select {
   width: 100%;
-  min-width: 0;
   height: 43px;
-  padding: 11px 12px;
-  border: 1px solid #dddcd7;
-  border-radius: 9px;
-  background: white;
-  color: #272b32;
-  font-size: 12px;
-  outline: none;
-}
-
-.filters input:focus,
-.filters select:focus {
-  border-color: var(--gold);
-  box-shadow: 0 0 0 3px #c69a4b22;
 }
 
 .filters .clear-button {
@@ -931,9 +889,9 @@ h2 {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
-  padding: 18px 0 12px;
+  padding: 16px 0 12px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 /* ========================================= */
@@ -953,16 +911,16 @@ table {
 
 th,
 td {
-  padding: 15px 12px;
+  padding: 16px 12px;
   border-bottom: 1px solid var(--line);
-  font-size: 12px;
+  font-size: 13px;
   vertical-align: middle;
 }
 
 th {
   background: #faf9f6;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 13px;
   letter-spacing: .07em;
   text-transform: uppercase;
 }
@@ -1013,9 +971,9 @@ tbody tr:hover {
 
 .status {
   display: inline-block;
-  padding: 6px 10px;
+  padding: 4px 8px;
   border-radius: 20px;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 800;
   white-space: nowrap;
 }
@@ -1045,7 +1003,7 @@ tbody tr:hover {
 /* ========================================= */
 
 .empty-state {
-  padding: 42px;
+  padding: 48px;
   text-align: center;
 }
 
@@ -1053,7 +1011,7 @@ tbody tr:hover {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .empty-symbol {
@@ -1077,7 +1035,7 @@ tbody tr:hover {
   max-width: 390px;
   margin: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.8;
 }
 
@@ -1086,19 +1044,19 @@ tbody tr:hover {
 /* ========================================= */
 
 .error-message {
-  padding: 13px 16px;
+  padding: 12px 16px;
   margin-top: 18px;
   border-radius: 9px;
   background: #fae5e7;
   color: #a63f4b;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 750;
 }
 
 .source-note {
   margin-top: 18px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.7;
 }
 
@@ -1125,7 +1083,7 @@ tbody tr:hover {
   }
 
   .panel {
-    padding: 17px;
+    padding: var(--siip-panel-padding);
   }
 
   .panel-actions {
@@ -1137,15 +1095,10 @@ tbody tr:hover {
   }
 
   .empty-state {
-    padding: 25px 15px;
+    padding: 24px 16px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .refresh-button,
-  .open-button,
-  .clear-button {
-    transition: none;
-  }
 }
 </style>

@@ -85,9 +85,9 @@ p { line-height: 1.6; }
 fieldset { border: 0; padding: 0; margin: 1rem 0; min-width: 0; }
 legend { font-weight: 600; margin-bottom: .75rem; }
 label { display: grid; gap: .5rem; font-weight: 600; }
-input, select { width: 100%; box-sizing: border-box; padding: .7rem; border: 1px solid #aebdca; border-radius: 6px; color: inherit; background: white; font: inherit; }
+input, select { width: 100%; box-sizing: border-box; }
 .entradas-calculo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 1rem; }
 .formula-calculo, .resultado-calculo { overflow-wrap: anywhere; }
 .resultado-calculo { background: #f3f6f9; padding: 1rem; border-radius: 6px; margin-top: 1rem; }
-:disabled { opacity: .65; }
+button:disabled { opacity: .65; }
 </style>

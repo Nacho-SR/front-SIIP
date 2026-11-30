@@ -72,7 +72,21 @@ Pruebas en `test/calculo.test.mjs`: ejemplos, factores, ceros, negativos, precis
 rechazo de entradas inválidas y ausencia de efectos laterales. Las pruebas de
 metodología existentes comprueban que se conserva la simulación y sus permisos.
 
-## Simulador administrativo — 30/11/2026
+## Configuración persistente posterior — 30/11/2026
+
+La ampliación solicitada después del simulador libre permite guardar cálculo y
+semáforo independientes en versiones preparadas mediante la API de Indicadores.
+Se añaden valor directo y suma a las operaciones existentes; se configuran bandas,
+porcentaje de meta, tendencia/meta y comparación anterior. Se reutiliza la
+aritmética pura, sin evaluar texto. Los tipos fuera de la vía compatible de
+parte/total no se activan hasta integrar su operación y fuentes. SQL 010 se probó
+y aplicó con autorización el 30/11/2026 solo en SIIP local, localhost:5432/public,
+sin cargar configuraciones o activar indicadores. Contrato vigente:
+`Documentacion/configuracion-calculo-semaforo.md` en la raíz del repositorio.
+El simulador libre descrito abajo conserva su contrato aritmético sin color;
+la pantalla de metodología ahora usa la simulación de la propia regla guardable.
+
+## Simulador administrativo libre — 30/11/2026
 
 `POST /api/v1/administracion/indicadores/calculos/simular`, solo Administrador,
 sesión/Origin/CSRF obligatorios, `Cache-Control: no-store`, límite 8192 bytes,

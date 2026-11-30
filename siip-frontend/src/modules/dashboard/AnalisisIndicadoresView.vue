@@ -510,8 +510,8 @@ const regresar = () => {
   --wine: #70273b;
   --deep: #431c2a;
   --gold: #c69a4b;
-  --muted: #777d85;
-  --line: #e8e4dd;
+  --muted: var(--siip-muted);
+  --line: var(--siip-line);
 
   max-width: 1560px;
   margin: 0 auto;
@@ -523,20 +523,13 @@ const regresar = () => {
   justify-content: space-between;
   align-items: end;
   flex-wrap: wrap;
-  gap: 20px;
+  gap: 16px;
   margin-bottom: 25px;
 }
 
 .volver {
   display: block;
   margin-bottom: 22px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--wine);
-  font-size: 12px;
-  font-weight: 800;
-  cursor: pointer;
 }
 
 .volver:hover {
@@ -544,8 +537,8 @@ const regresar = () => {
 }
 
 .eyebrow {
-  color: #a17738;
-  font-size: 10px;
+  color: var(--siip-gold-ink);
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: .13em;
 }
@@ -569,11 +562,11 @@ const regresar = () => {
 }
 
 .etiqueta {
-  padding: 9px 13px;
+  padding: 8px 12px;
   border-radius: 9px;
   background: #f4eee5;
   color: var(--wine);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 750;
 }
 
@@ -582,12 +575,12 @@ const regresar = () => {
   min-width: 0;
   background: white;
   border: 1px solid var(--line);
-  border-radius: 15px;
+  border-radius: var(--siip-radius-panel);
   box-shadow: 0 12px 35px #382c260a;
 }
 
 .panel {
-  padding: 23px;
+  padding: var(--siip-panel-padding);
 }
 
 .filtro-panel {
@@ -598,7 +591,7 @@ const regresar = () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 20px;
+  gap: 16px;
   flex-wrap: wrap;
 }
 
@@ -610,36 +603,12 @@ const regresar = () => {
 
 .filtro-controles {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .filtro-controles select {
   width: min(350px, 100%);
-  min-width: 180px;
-  padding: 12px;
-  border: 1px solid #dddcd7;
-  border-radius: 9px;
-  outline: none;
-  background: white;
-  color: #272b32;
-  font-size: 12px;
-}
-
-.filtro-controles select:focus-visible {
-  outline: 3px solid var(--gold);
-  outline-offset: 2px;
-}
-
-.filtro-controles button {
-  border: 0;
-  border-radius: 9px;
-  padding: 11px 15px;
-  background: #f3eee6;
-  color: var(--wine);
-  font-size: 12px;
-  font-weight: 750;
-  cursor: pointer;
 }
 
 .estadisticas-grid {
@@ -652,7 +621,7 @@ const regresar = () => {
 .stat-card {
   position: relative;
   overflow: hidden;
-  padding: 22px;
+  padding: 24px;
 }
 
 .stat-card::before {
@@ -667,7 +636,7 @@ const regresar = () => {
 .stat-card small {
   display: block;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .stat-card strong {
@@ -681,7 +650,7 @@ const regresar = () => {
 .graficas-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 19px;
+  gap: 16px;
   margin-bottom: 19px;
 }
 
@@ -709,7 +678,7 @@ const regresar = () => {
 .familias-lista {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 11px;
+  gap: 12px;
   max-height: 450px;
   overflow-y: auto;
 }
@@ -718,8 +687,8 @@ const regresar = () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 15px;
-  padding: 14px 16px;
+  gap: 16px;
+  padding: 12px 16px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: #fdfbf8;
@@ -728,7 +697,7 @@ const regresar = () => {
 .familia-item span {
   min-width: 0;
   color: #45484d;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
 }
 
@@ -740,7 +709,7 @@ const regresar = () => {
 .nota-fuente {
   margin: 20px 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.7;
 }
 
@@ -761,7 +730,7 @@ const regresar = () => {
   }
 
   .panel {
-    padding: 17px;
+    padding: var(--siip-panel-padding);
   }
 
   .grafica {

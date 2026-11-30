@@ -1,5 +1,14 @@
 # Contexto de trabajo — SIIP Salamanca
 
+Avance técnico 30/11/2026: [configuración de cálculo y semáforo](configuracion-calculo-semaforo.md)
+con selectores independientes, versiones preparadas y prueba conjunta. Amplía el
+selector aritmético anterior; conserva activos y versiones antiguas. SQL 010
+aplicado con autorización el 30/11/2026 solo en SIIP local, localhost:5432/public,
+tras dos pruebas aisladas aprobadas y esquemas eliminados; sin cargar reglas ni
+activar indicadores. Referencias/historia y otras
+operaciones permanecen sin activación operativa. La conciliación del 24/11 sigue
+vigente y no se aprueban sus pendientes por este avance.
+
 **Corte de contexto:** 24 de noviembre de 2026; cuestionario parcialmente respondido y cotejado, con cambios de alcance pendientes de validación. Bandeja de Captura de solo lectura y avances técnicos del 23/11 conservados.
 **Origen:** conversación de requisitos entre equipo desarrollador y ChatGPT, Word del consultor, Excel de fichas técnicas, diagrama ERD de draw.io.  
 **Naturaleza:** resumen de trabajo; **no es transcripción literal completa de la conversación** ni evidencia de aprobación formal por parte del cliente.

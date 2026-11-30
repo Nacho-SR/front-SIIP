@@ -691,6 +691,10 @@ function volver() {
     <p v-if="mensaje" class="nota" role="status">{{ mensaje }}</p>
     <p v-if="cargandoFicha" class="nota" role="status">Cargando ficha…</p>
     <p v-if="ficha?.activo" class="nota" role="status">Este indicador está activo: su ficha está en solo lectura.</p>
+    <nav v-if="ficha && cargaCompleta" class="acciones" aria-label="Configuración operativa de la ficha">
+      <router-link class="btn-secundario" :to="{ name: 'AdministradorVariablesIndicador', params: { id: ficha.id } }">1. Registrar variables y responsables</router-link>
+      <router-link class="btn-secundario" :to="{ name: 'AdministradorMetodologiaIndicador', params: { id: ficha.id } }">2. Configurar cálculo y semáforo</router-link>
+    </nav>
     <button v-if="idEdicion && error && !cargaCompleta" type="button" class="btn-secundario" :disabled="cargandoFicha" @click="cargarFicha">Reintentar carga de ficha</button>
     <p v-if="cargandoClasificaciones" class="nota" role="status">Cargando agrupaciones y familias…</p>
     <div v-if="errorClasificaciones" class="error" role="alert">
@@ -898,8 +902,8 @@ function volver() {
   --wine: #70273b;
   --deep: #431c2a;
   --gold: #c69a4b;
-  --muted: #777d85;
-  --line: #e8e4dd;
+  --muted: var(--siip-muted);
+  --line: var(--siip-line);
 
   max-width: 1250px;
   margin: 0 auto;
@@ -914,19 +918,12 @@ function volver() {
 .volver {
   display: block;
   margin-bottom: 20px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--wine);
-  font-size: 12px;
-  font-weight: 800;
-  cursor: pointer;
 }
 
 .eyebrow {
   display: block;
-  color: #a17738;
-  font-size: 10px;
+  color: var(--siip-gold-ink);
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: .12em;
 }
@@ -958,9 +955,9 @@ h2 {
 
 .progreso-panel,
 .panel {
-  padding: 24px;
+  padding: var(--siip-panel-padding);
   border: 1px solid var(--line);
-  border-radius: 15px;
+  border-radius: var(--siip-radius-panel);
   background: white;
   box-shadow: 0 12px 35px #382c260a;
 }
@@ -973,7 +970,7 @@ h2 {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 15px;
+  gap: 16px;
   margin-bottom: 13px;
 }
 
@@ -987,7 +984,7 @@ h2 {
   display: block;
   margin-top: 5px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .progreso-datos .porcentaje {
@@ -1019,14 +1016,14 @@ h2 {
   display: grid;
   grid-template-columns:
     repeat(5, minmax(0, 1fr));
-  gap: 9px;
+  gap: 8px;
   margin-bottom: 20px;
 }
 
 .paso {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   min-height: 61px;
   padding: 12px;
   border: 1px solid var(--line);
@@ -1034,7 +1031,7 @@ h2 {
   background: white;
   color: #6e6570;
   text-align: left;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 800;
   cursor: pointer;
 }
@@ -1048,7 +1045,7 @@ h2 {
   border-radius: 7px;
   background: #f3e9ec;
   color: var(--wine);
-  font-size: 10px;
+  font-size: 13px;
 }
 
 .paso.activo {
@@ -1070,13 +1067,13 @@ h2 {
   display: grid;
   grid-template-columns:
     repeat(2, minmax(0, 1fr));
-  gap: 19px;
+  gap: 16px;
 }
 
 .campo {
   display: grid;
   align-content: start;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -1086,7 +1083,7 @@ h2 {
 
 .campo-etiqueta {
   color: #48444a;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 800;
 }
 
@@ -1096,44 +1093,22 @@ h2 {
 
 .columna {
   color: #9b969c;
-  font-size: 10px;
+  font-size: 13px;
 }
 
 .campo input,
 .campo select,
 .campo textarea {
   width: 100%;
-  min-width: 0;
-  padding: 12px;
-  border: 1px solid #dddcd7;
-  border-radius: 9px;
-  background: white;
-  color: #282c33;
-  font: inherit;
-  font-size: 12px;
-  outline: none;
 }
 
 .campo textarea {
   resize: vertical;
-  line-height: 1.7;
-}
-
-.campo input:focus,
-.campo select:focus,
-.campo textarea:focus {
-  border-color: var(--gold);
-  box-shadow: 0 0 0 3px #c69a4b22;
-}
-
-.campo input:read-only {
-  background: #f5f3f1;
-  color: #7e797a;
 }
 
 .campo-ayuda {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 13px;
   line-height: 1.6;
 }
 
@@ -1141,44 +1116,18 @@ h2 {
   display: flex;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 11px;
+  gap: 12px;
   margin-top: 30px;
   padding-top: 20px;
   border-top: 1px solid var(--line);
 }
 
-.btn-principal,
-.btn-secundario {
-  padding: 12px 18px;
-  border-radius: 9px;
-  font-size: 12px;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.btn-principal {
-  border: 1px solid var(--wine);
-  background: var(--wine);
-  color: white;
-}
-
-.btn-principal:hover {
-  background: var(--deep);
-}
-
 .btn-principal:disabled {
   opacity: .6;
-  cursor: not-allowed;
-}
-
-.btn-secundario {
-  border: 1px solid #e5d9d6;
-  background: #f5eeeb;
-  color: var(--wine);
 }
 
 .error {
-  padding: 15px;
+  padding: 16px;
   margin-bottom: 18px;
   border: 1px solid #eab4bb;
   border-left: 4px solid #bd4556;
@@ -1194,13 +1143,13 @@ h2 {
 .error p {
   margin: 6px 0 0;
   color: #8e3444;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .nota {
   margin-top: 18px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.8;
 }
 
@@ -1223,7 +1172,7 @@ h2 {
 
   .panel,
   .progreso-panel {
-    padding: 17px;
+    padding: var(--siip-panel-padding);
   }
 
   .acciones button {

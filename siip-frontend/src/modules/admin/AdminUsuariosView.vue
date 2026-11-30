@@ -296,7 +296,7 @@ onMounted(async () => {
         </label>
       </div>
 
-      <div v-if="!loadingUsers && !usersError" class="tabla-scroll">
+      <div v-if="!loadingUsers && !usersError" class="tabla-scroll" tabindex="0" role="region" aria-label="Tabla de usuarios; desplazamiento horizontal disponible">
         <table>
           <thead>
             <tr>
@@ -461,19 +461,10 @@ onMounted(async () => {
 .filtros-usuario .busqueda { flex: 1 1 260px; }
 .filtro-estado {
   display: grid;
-  gap: 5px;
+  gap: 4px;
   color: #431c2a;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 750;
-}
-.filtro-estado select {
-  min-width: 140px;
-  padding: 11px 12px;
-  background: #fff;
-  border: 1px solid #d5dce3;
-  border-radius: 9px;
-  color: #293e4e;
-  font: inherit;
 }
 .acciones-usuario { display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; }
 .accion-btn {
@@ -483,18 +474,8 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   flex: 0 0 36px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 9px;
-  cursor: pointer;
-  transition: background .18s ease, border-color .18s ease, transform .18s ease;
 }
 .accion-btn svg { display: block; }
-.accion-btn:not(:disabled):hover { transform: translateY(-1px); }
-.accion-btn.editar { color: #245a81; background: #eef5fa; border-color: #cfe0ed; }
-.accion-btn.desactivar { color: #962c43; background: #fff0f2; border-color: #edcbd2; }
-.accion-btn.reactivar { color: #24624c; background: #eaf7f0; border-color: #c7e6d4; }
-.accion-btn:disabled { opacity: .5; cursor: not-allowed; }
-.accion-btn:focus-visible { outline: 2px solid #c69a4b; outline-offset: 2px; }
-.protegido { color: #777; font-size: 11px; font-weight: 650; }
+.accion-btn:disabled { opacity: .5; }
+.protegido { color: #777; font-size: 13px; font-weight: 650; }
 </style>

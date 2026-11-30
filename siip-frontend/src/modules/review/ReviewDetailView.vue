@@ -998,8 +998,8 @@ function formatearFecha(fecha: string) {
   --wine: #70273b;
   --deep: #431c2a;
   --gold: #c69a4b;
-  --muted: #777d85;
-  --line: #e8e4dd;
+  --muted: var(--siip-muted);
+  --line: var(--siip-line);
 
   max-width: 1250px;
   margin: 0 auto;
@@ -1011,13 +1011,6 @@ function formatearFecha(fecha: string) {
 
 .volver {
   margin-bottom: 22px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--wine);
-  font-size: 12px;
-  font-weight: 800;
-  cursor: pointer;
 }
 
 .volver:hover {
@@ -1031,14 +1024,14 @@ function formatearFecha(fecha: string) {
   justify-content: space-between;
   align-items: flex-start;
   flex-wrap: wrap;
-  gap: 18px;
+  gap: 16px;
   margin-bottom: 24px;
 }
 
 .eyebrow {
   display: block;
-  color: #a17738;
-  font-size: 10px;
+  color: var(--siip-gold-ink);
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: .12em;
 }
@@ -1058,11 +1051,11 @@ function formatearFecha(fecha: string) {
 }
 
 .estado-expediente {
-  padding: 9px 13px;
+  padding: 8px 12px;
   border-radius: 20px;
   background: #f3edf0;
   color: var(--wine);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 800;
 }
 
@@ -1070,10 +1063,10 @@ function formatearFecha(fecha: string) {
 
 .panel {
   min-width: 0;
-  padding: 25px;
+  padding: var(--siip-panel-padding);
   margin-bottom: 19px;
   border: 1px solid var(--line);
-  border-radius: 15px;
+  border-radius: var(--siip-radius-panel);
   background: #fff;
   box-shadow: 0 12px 35px #382c2609;
 }
@@ -1093,7 +1086,7 @@ function formatearFecha(fecha: string) {
 .titulo-seccion p {
   margin: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.7;
 }
 
@@ -1102,14 +1095,14 @@ function formatearFecha(fecha: string) {
 .datos-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
+  gap: 16px;
 }
 
 .datos-grid > div {
   min-width: 0;
   display: grid;
-  gap: 6px;
-  padding: 15px;
+  gap: 4px;
+  padding: 16px;
   background: #faf9f7;
   border-radius: 9px;
 }
@@ -1117,7 +1110,7 @@ function formatearFecha(fecha: string) {
 .datos-grid span,
 .datos-grid small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .datos-grid strong {
@@ -1129,7 +1122,7 @@ function formatearFecha(fecha: string) {
 /* FÓRMULA */
 
 .formula {
-  padding: 22px;
+  padding: 24px;
   border-left: 4px solid var(--wine);
   border-radius: 0 10px 10px 0;
   background: #f6edf0;
@@ -1149,12 +1142,12 @@ function formatearFecha(fecha: string) {
 
 .alerta-metodologica {
   margin-top: 13px;
-  padding: 15px;
+  padding: 16px;
   border-left: 3px solid var(--gold);
   background: #fff7e9;
   border-radius: 0 9px 9px 0;
   color: #765a2c;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.7;
 }
 
@@ -1174,8 +1167,8 @@ function formatearFecha(fecha: string) {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 15px;
-  padding: 15px;
+  gap: 16px;
+  padding: 16px;
   background: #faf9f7;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -1189,7 +1182,7 @@ function formatearFecha(fecha: string) {
 .variable p {
   margin: 5px 0 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.6;
 }
 
@@ -1219,12 +1212,12 @@ function formatearFecha(fecha: string) {
 .resultado-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 15px;
+  gap: 16px;
 }
 
 .resultado-valor,
 .semaforo {
-  padding: 22px;
+  padding: 24px;
   border-radius: 12px;
   background: #faf9f7;
 }
@@ -1232,7 +1225,7 @@ function formatearFecha(fecha: string) {
 .resultado-valor > span,
 .semaforo > span {
   color: #737680;
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: .08em;
 }
@@ -1246,7 +1239,7 @@ function formatearFecha(fecha: string) {
 
 .resultado-valor small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .semaforo-estado {
@@ -1271,17 +1264,17 @@ function formatearFecha(fecha: string) {
 
 .semaforo p {
   margin: 13px 0 0;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.7;
 }
 
 .aviso-preliminar {
   margin-top: 17px;
-  padding: 13px;
+  padding: 12px;
   background: #faf8f4;
   border-radius: 9px;
   color: #6e6970;
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.7;
 }
 
@@ -1350,7 +1343,7 @@ function formatearFecha(fecha: string) {
 
 .descripcion {
   margin-top: 18px;
-  padding: 15px;
+  padding: 16px;
   border-left: 3px solid var(--gold);
   background: #faf8f4;
   border-radius: 0 9px 9px 0;
@@ -1358,13 +1351,13 @@ function formatearFecha(fecha: string) {
 
 .descripcion strong {
   color: var(--wine);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .descripcion p {
   margin: 8px 0 0;
   color: #5c5c62;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.8;
   white-space: pre-line;
 }
@@ -1373,12 +1366,12 @@ function formatearFecha(fecha: string) {
 
 .historial {
   display: grid;
-  gap: 17px;
+  gap: 16px;
 }
 
 .evento {
   display: flex;
-  gap: 13px;
+  gap: 12px;
 }
 
 .evento-punto {
@@ -1400,19 +1393,19 @@ function formatearFecha(fecha: string) {
   display: block;
   margin-top: 5px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 13px;
 }
 
 .evento p {
   margin: 7px 0 0;
   color: #5e6269;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.7;
 }
 
 .nota {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.7;
 }
 
@@ -1420,72 +1413,34 @@ function formatearFecha(fecha: string) {
 
 .campo-observacion {
   display: grid;
-  gap: 9px;
+  gap: 8px;
   color: #48444a;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 750;
 }
 
 .campo-observacion textarea {
   width: 100%;
-  padding: 13px;
-  border: 1px solid #dddcd7;
-  border-radius: 10px;
-  outline: none;
   resize: vertical;
-  color: #272b32;
-  font: inherit;
-  font-size: 13px;
-}
-
-.campo-observacion textarea:focus {
-  border-color: var(--gold);
-  box-shadow: 0 0 0 3px #c69a4b22;
 }
 
 .acciones {
   display: flex;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
   margin-top: 19px;
-}
-
-.acciones button,
-.btn-principal {
-  padding: 12px 17px;
-  border: 0;
-  border-radius: 9px;
-  font-size: 12px;
-  font-weight: 800;
-  cursor: pointer;
 }
 
 .acciones button:disabled {
   opacity: .5;
-  cursor: not-allowed;
-}
-
-.btn-principal {
-  background: var(--wine);
-  color: white;
-}
-
-.btn-secundario {
-  background: #f2eee9;
-  color: var(--wine);
-}
-
-.btn-observar {
-  background: #fff1dc;
-  color: #9b651b;
 }
 
 .mensaje {
-  padding: 14px;
+  padding: 12px;
   margin-bottom: 17px;
   border-radius: 9px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -1517,7 +1472,7 @@ function formatearFecha(fecha: string) {
   }
 
   .panel {
-    padding: 18px;
+    padding: var(--siip-panel-padding);
   }
 
   .variable {

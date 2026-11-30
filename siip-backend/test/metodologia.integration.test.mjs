@@ -68,6 +68,15 @@ test('PostgreSQL: metodología inmutable, concurrencia, responsables, auditoría
     assert.equal((await indicators.find(ficha.id)).activo, false);
     await pool.end(); pool = createPool(connection.toString());
     assert.deepEqual(await createMetodologiaRepository(pool).find(ficha.id), third);
+    await pool.query(await readFile(new URL('../sql/010_metodologia_configurable.sql', import.meta.url), 'utf8'));
+    const configurable = { tipo: 'configurable', calculo: { tipo: 'directo', variable: { origen: 'periodica', variableId: savedVars.variables[0].id } },
+      semaforo: { tipo: 'bandas', sentido: 'ascendente', amarillo: '75', verde: '90', incluyeAmarillo: false, incluyeVerde: true } };
+    const fourth = await createMetodologiaRepository(pool).save(ficha.id, { version: 3, versionVariables: renamed.version, regla: configurable }, admin.id);
+    assert.equal(fourth.version, 4); assert.deepEqual(fourth.metodologias[0].regla, configurable);
+    assert.deepEqual(fourth.metodologias[1], third.metodologias[0]);
+    const row = (await pool.query('SELECT numerador_id, denominador_id, amarillo_desde, verde_desde, configuracion FROM metodologias_indicador WHERE id = $1', [fourth.metodologias[0].id])).rows[0];
+    assert.equal(row.numerador_id, null); assert.equal(row.amarillo_desde, null); assert.deepEqual(row.configuracion, configurable);
+    await assert.rejects(pool.query("UPDATE metodologias_indicador SET configuracion = $1::jsonb WHERE id = $2", [JSON.stringify({ tipo: null, calculo: {}, semaforo: {} }), fourth.metodologias[0].id]), { code: '23514' });
   } finally {
     await pool?.end();
     if (created && /^siip_test_[a-f0-9]{32}$/.test(schema)) await database.query(`DROP SCHEMA "${schema}" CASCADE`);

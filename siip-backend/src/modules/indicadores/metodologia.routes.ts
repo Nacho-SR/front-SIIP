@@ -27,9 +27,9 @@ export async function metodologiaRoutes(app: FastifyInstance, options: { reposit
   const repository = options.repository;
   app.get<{ Params: { id: string } }>(path, { schema: { params, response: { 200: metodologiasConfigSchema } } }, request => repository.find(request.params.id));
   app.put<{ Params: { id: string }; Body: GuardarMetodologia }>(path, {
-    bodyLimit: 8192, schema: { params, body: guardarMetodologiaSchema, response: { 200: metodologiasConfigSchema } },
+    bodyLimit: 32768, schema: { params, body: guardarMetodologiaSchema, response: { 200: metodologiasConfigSchema } },
   }, request => repository.save(request.params.id, guardarMetodologiaSchema.parse(request.body), request.usuario!.id));
   app.post<{ Params: { id: string }; Body: SimulacionMetodologia }>(path + '/simular', {
-    bodyLimit: 8192, schema: { params, body: simulacionMetodologiaSchema, response: { 200: resultadoSimulacionSchema } },
+    bodyLimit: 32768, schema: { params, body: simulacionMetodologiaSchema, response: { 200: resultadoSimulacionSchema } },
   }, request => repository.simulate(request.params.id, simulacionMetodologiaSchema.parse(request.body)));
 }

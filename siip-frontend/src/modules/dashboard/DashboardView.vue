@@ -325,8 +325,8 @@ const porcentajeAgrupacion = (cantidad: number): number => {
   --gold: #c69a4b;
   --green: #356e58;
   --ink: #272b32;
-  --muted: #777d85;
-  --line: #e8e4dd;
+  --muted: var(--siip-muted);
+  --line: var(--siip-line);
 
   width: 100%;
   max-width: 1540px;
@@ -339,14 +339,14 @@ const porcentajeAgrupacion = (cantidad: number): number => {
   justify-content: space-between;
   align-items: flex-end;
   flex-wrap: wrap;
-  gap: 20px;
+  gap: 16px;
   margin-bottom: 30px;
 }
 
 .dashboard-eyebrow,
 .section-eyebrow {
   color: var(--wine);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.12em;
 }
@@ -369,13 +369,13 @@ const porcentajeAgrupacion = (cantidad: number): number => {
 .dashboard-period {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 10px 15px;
+  gap: 8px;
+  padding: 8px 16px;
   border: 1px solid var(--line);
   background: white;
   border-radius: 9px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -389,7 +389,7 @@ const porcentajeAgrupacion = (cantidad: number): number => {
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 18px;
+  gap: 16px;
   margin-bottom: 26px;
 }
 
@@ -397,7 +397,7 @@ const porcentajeAgrupacion = (cantidad: number): number => {
 .dashboard-panel {
   background: white;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--siip-radius-panel);
   box-shadow: 0 12px 35px rgba(56, 44, 38, 0.04);
 }
 
@@ -432,7 +432,7 @@ const porcentajeAgrupacion = (cantidad: number): number => {
 }
 
 .stat-label {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--muted);
 }
@@ -454,24 +454,24 @@ const porcentajeAgrupacion = (cantidad: number): number => {
 .stat-unit {
   color: var(--wine);
   font-weight: 700;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .stat-description {
   margin-top: 15px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 
 .dashboard-panel {
-  padding: 26px;
+  padding: var(--siip-panel-padding);
 }
 
 .panel-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 20px;
+  gap: 16px;
   flex-wrap: wrap;
   margin-bottom: 25px;
 }
@@ -487,8 +487,8 @@ const porcentajeAgrupacion = (cantidad: number): number => {
   background: #f5eee5;
   color: var(--wine);
   padding: 8px 12px;
-  border-radius: 8px;
-  font-size: 12px;
+  border-radius: var(--siip-radius-panel);
+  font-size: 13px;
   font-weight: 750;
 }
 
@@ -500,8 +500,8 @@ const porcentajeAgrupacion = (cantidad: number): number => {
 
 .theme-card {
   border: 1px solid var(--line);
-  border-radius: 13px;
-  padding: 20px;
+  border-radius: var(--siip-radius-panel);
+  padding: 16px;
   background: #fdfcfb;
   transition: border-color 0.2s, background 0.2s;
 }
@@ -513,7 +513,7 @@ const porcentajeAgrupacion = (cantidad: number): number => {
 
 .theme-code {
   color: var(--gold);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 800;
 }
 
@@ -548,13 +548,13 @@ const porcentajeAgrupacion = (cantidad: number): number => {
 .theme-caption {
   display: block;
   margin-top: 11px;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted);
 }
 
 .dashboard-note {
   margin-top: 18px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -572,7 +572,7 @@ const porcentajeAgrupacion = (cantidad: number): number => {
   }
 
   .dashboard-panel {
-    padding: 18px;
+    padding: var(--siip-panel-padding);
   }
 
   .theme-card h3 {
@@ -588,7 +588,7 @@ const porcentajeAgrupacion = (cantidad: number): number => {
   margin-bottom: 26px;
   background: #ffffff;
   border: 1px solid #e8e4dd;
-  border-radius: 16px;
+  border-radius: var(--siip-radius-panel);
   box-shadow: 0 12px 35px rgba(56, 44, 38, 0.04);
 }
 
@@ -624,70 +624,30 @@ const porcentajeAgrupacion = (cantidad: number): number => {
   display: block;
   margin-bottom: 8px;
   color: #54545b;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
 }
 
 .filter-field select {
   display: block;
   width: 100%;
-  padding: 12px 14px;
-  border: 1px solid #dddcd7;
-  border-radius: 10px;
-  background: #ffffff;
-  color: #272b32;
-  font-size: 13px;
-  outline: none;
-  transition: border-color 0.2s, box-shadow 0.2s;
-}
-
-.filter-field select:focus {
-  border-color: #c69a4b;
-  box-shadow: 0 0 0 3px rgba(198, 154, 75, 0.15);
 }
 
 .filter-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-}
-
-.filter-reset,
-.filter-consulta {
-  padding: 12px 16px;
-  border: none;
-  border-radius: 10px;
-  font-size: 12px;
-  font-weight: 750;
-  cursor: pointer;
-  transition: transform 0.2s, background 0.2s;
-}
-
-.filter-reset {
-  background: #f3eee6;
-  color: #70273b;
+  gap: 8px;
 }
 
 .filter-reset:disabled {
   opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.filter-consulta {
-  background: #70273b;
-  color: #ffffff;
-}
-
-.filter-consulta:hover {
-  background: #431c2a;
-  transform: translateY(-2px);
 }
 
 .filters-summary {
   margin-top: 18px;
   padding-top: 15px;
   border-top: 1px solid #e8e4dd;
-  font-size: 12px;
+  font-size: 13px;
   color: #777d85;
 }
 
@@ -698,7 +658,7 @@ const porcentajeAgrupacion = (cantidad: number): number => {
 
 @media (max-width: 640px) {
   .dashboard-filters {
-    padding: 18px;
+    padding: 16px;
   }
 
   .filter-field {
@@ -726,13 +686,13 @@ const porcentajeAgrupacion = (cantidad: number): number => {
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 20px;
+  gap: 16px;
   margin-bottom: 20px;
 }
 
 .graficas-etiqueta {
-  color: #a17738;
-  font-size: 10px;
+  color: var(--siip-gold-ink);
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: .13em;
 }
@@ -756,21 +716,7 @@ const porcentajeAgrupacion = (cantidad: number): number => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 13px;
-  padding: 13px 19px;
-  border: 1px solid #70273b;
-  border-radius: 10px;
-  background: #70273b;
-  color: white;
-  font-size: 12px;
-  font-weight: 800;
-  cursor: pointer;
-  transition: background .2s, transform .2s;
-}
-
-.btn-analisis:hover {
-  background: #431c2a;
-  transform: translateY(-2px);
+  gap: 12px;
 }
 
 @media (max-width: 650px) {

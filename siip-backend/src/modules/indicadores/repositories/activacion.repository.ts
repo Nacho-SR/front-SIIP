@@ -5,6 +5,7 @@ import { leerContextoMetodologia, leerIndicadorMetodologia, leerMetodologias } f
 import { activarIndicadorSchema } from '../schemas/activacion.schema.js';
 import type { Activacion, ActivarIndicador, PreparacionActivacion } from '../schemas/activacion.schema.js';
 import { inicioPeriodoValido, minimoInicio, type Frecuencia } from '../services/periodos.service.js';
+import { pendientesMetodologia } from '../services/metodologia-configurable.service.js';
 
 export interface ActivacionRepository {
   find(id: string): Promise<PreparacionActivacion>;
@@ -25,6 +26,7 @@ async function preparacion(database: Pool | PoolClient, id: string, clock: () =>
   if (!row.activo && current) {
     try {
       const snapshot = await leerContextoMetodologia(database, id, row, current.contexto.versionVariables, current.regla);
+      pendientes.push(...pendientesMetodologia(current.regla, snapshot));
       if (!isDeepStrictEqual(snapshot, current.contexto)) pendientes.push('La ficha o sus responsables cambiaron. Guarda nuevamente la metodología para actualizar su contexto.');
       if (snapshot.variables.some(v => !v.dependenciaId)) pendientes.push('Asigna una dependencia responsable a todas las variables.');
       const ids = [...new Set(snapshot.variables.map(v => v.dependenciaId).filter((value): value is string => value !== null))].sort();

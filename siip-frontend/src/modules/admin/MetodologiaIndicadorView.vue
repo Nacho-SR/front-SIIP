@@ -1,1958 +1,250 @@
-
 <script setup lang="ts">
-import {
-  computed,
-  onMounted,
-  ref,
-  watch
-} from 'vue';
-
 import axios from 'axios';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-
 import api from '../../core/api';
-import SimuladorCalculo from './components/SimuladorCalculo.vue';
+import { useAuthStore } from '../../store/auth.store';
+import { obtenerIndicadorAdmin, type IndicadorAdmin } from './data/admin.store';
 
-import {
-  obtenerIndicadorAdmin,
-  type IndicadorAdmin
-} from './data/admin.store';
-
-// ============================================
-// TIPOS
-// ============================================
-
-interface Variable {
-  id: string;
-  codigo: string;
-  descripcion: string;
-  unidadMedida: string;
-  tipoDato: string;
-  dependenciaId: string | null;
-  dependenciaNombre: string | null;
-  dependenciaActiva: boolean | null;
+type TipoCalculo = 'porcentaje_parte_total' | 'cociente' | 'variacion' | 'complemento' | 'crecimiento_real' | 'directo' | 'suma';
+type TipoSemaforo = 'bandas_ascendentes' | 'bandas_descendentes' | 'porcentaje_meta' | 'tendencia_meta' | 'comparacion_anterior';
+interface Origen { origen: 'periodica' | 'historica' | 'referencia'; variableId?: string; periodo?: 'periodo_anterior' | 'mismo_periodo_anio_anterior'; clave?: string; }
+interface Variable { id: string; codigo: string; descripcion: string; unidadMedida: string; tipoDato: string; dependenciaId: string | null; dependenciaNombre: string | null; dependenciaActiva: boolean | null; }
+interface ReglaConfigurable {
+  tipo: 'configurable';
+  calculo: { tipo: TipoCalculo; factor?: string; sumandos?: Origen[]; [campo: string]: unknown; };
+  semaforo: { tipo: string; sentido?: string; amarillo?: string; verde?: string; incluyeAmarillo?: boolean; incluyeVerde?: boolean; meta?: string | null; incrementoMaximoAmarillo?: string; [campo: string]: unknown; };
 }
-
-interface Regla {
-  tipo: 'porcentaje_parte_total';
-  numeradorId: string;
-  denominadorId: string;
-  amarilloDesde: number;
-  verdeDesde: number;
+interface ReglaAnterior { tipo: 'porcentaje_parte_total'; numeradorId: string; denominadorId: string; amarilloDesde: number; verdeDesde: number; }
+interface Metodologia { id: string; version: number; regla: ReglaConfigurable | ReglaAnterior;
+  contexto: { versionVariables: number; variables: Variable[]; ficha?: { clave: string; algoritmo: string; semaforizacion: string; } }; }
+interface Configuracion { indicadorId: string; version: number; metodologias: Metodologia[]; }
+interface Resultado { valor: string | null; semaforo: 'verde' | 'amarillo' | 'rojo' | null; motivo: string | null; }
+const tiposCalculo: Record<TipoCalculo, { nombre: string; formula: string; campos: string[]; factor?: boolean }> = {
+  porcentaje_parte_total: { nombre: 'Porcentaje parte / total', formula: 'N / D × 100 · conteos enteros, 0 ≤ N ≤ D', campos: ['numerador', 'denominador'] },
+  cociente: { nombre: 'Cociente o tasa', formula: 'N / D × factor', campos: ['numerador', 'denominador'], factor: true },
+  variacion: { nombre: 'Variación entre periodos', formula: '(Actual − anterior) / anterior × factor', campos: ['actual', 'anterior'], factor: true },
+  complemento: { nombre: 'Complemento', formula: '(Base − parte) / base × factor', campos: ['base', 'parte'], factor: true },
+  crecimiento_real: { nombre: 'Crecimiento real con inflación', formula: '((Actual / anterior) / (1 + inflación / 100) − 1) × 100', campos: ['actual', 'anterior', 'inflacion'] },
+  directo: { nombre: 'Valor directo', formula: 'Valor de la variable seleccionada', campos: ['variable'] },
+  suma: { nombre: 'Suma de entradas', formula: 'Suma de entradas; no acumula periodos automáticamente', campos: [] },
+};
+const tiposSemaforo: Record<TipoSemaforo, string> = {
+  bandas_ascendentes: 'Bandas: valores altos favorables', bandas_descendentes: 'Bandas: valores bajos favorables',
+  porcentaje_meta: 'Porcentaje de cumplimiento de meta', tendencia_meta: 'Tendencia consecutiva o meta', comparacion_anterior: 'Comparación con el resultado anterior',
+};
+const etiquetas: Record<string, string> = { numerador: 'Numerador', denominador: 'Denominador', actual: 'Valor actual', anterior: 'Valor anterior', base: 'Base', parte: 'Parte', inflacion: 'Inflación (%)', variable: 'Variable' };
+const motivos: Record<string, string> = { DENOMINADOR_CERO: 'Denominador cero.', BASE_CERO: 'Antecedente cero.', AJUSTE_INFLACION_CERO: 'Ajuste de inflación igual a cero.',
+  HISTORIAL_INSUFICIENTE: 'No hay suficientes antecedentes de prueba.', REGLA_PENDIENTE: 'Secuencia mixta pendiente de conciliación.', META_NO_DEFINIDA: 'Meta pendiente.' };
+const auth = useAuthStore(), route = useRoute();
+const id = computed(() => String(route.params.id ?? ''));
+const endpoint = computed(() => '/administracion/indicadores/' + encodeURIComponent(id.value) + '/metodologia');
+const contexto = computed(() => `${id.value}:${auth.user?.id}:${auth.user?.rol}`);
+const indicador = ref<IndicadorAdmin | null>(null), variables = ref<Variable[]>([]), versionVariables = ref(0);
+const configuracion = ref<Configuracion>({ indicadorId: id.value, version: 0, metodologias: [] });
+const tipoCalculo = ref<TipoCalculo | ''>(''), tipoSemaforo = ref<TipoSemaforo | ''>('');
+const origenes = reactive<Record<string, Origen>>({}), pruebas = reactive<Record<string, string>>({});
+const numeroSumandos = ref(2), factor = ref('100'), amarillo = ref(''), verde = ref(''), meta = ref(''), incrementoMaximoAmarillo = ref('');
+const incluyeAmarillo = ref(true), incluyeVerde = ref(true), historialTexto = ref('');
+const cargando = ref(true), guardando = ref(false), simulando = ref(false), cargaCompleta = ref(false);
+const error = ref(''), mensaje = ref(''), resultado = ref<Resultado | null>(null);
+const campos = computed(() => tipoCalculo.value === 'suma'
+  ? Array.from({ length: Number.isInteger(numeroSumandos.value) ? Math.min(50, Math.max(2, numeroSumandos.value)) : 2 }, (_, i) => `sumando${i + 1}`)
+  : tipoCalculo.value ? tiposCalculo[tipoCalculo.value].campos : []);
+const tituloOperando = (campo: string) => etiquetas[campo] ?? campo.replace('sumando', 'Sumando ');
+const ultima = computed(() => configuracion.value.metodologias[0]);
+const unidadSemaforo = computed(() => tipoSemaforo.value === 'porcentaje_meta' ? '% de cumplimiento de meta' : indicador.value?.campos.unidad || 'unidad del resultado');
+const bloqueado = computed(() => !auth.isAdmin || !cargaCompleta.value || cargando.value || guardando.value || simulando.value || !!indicador.value?.activo);
+const fuenteVacia = (): Origen => ({ origen: 'periodica', variableId: '', periodo: 'periodo_anterior', clave: '' });
+function prepararOperandos() { for (const campo of campos.value) { origenes[campo] ??= fuenteVacia(); pruebas[campo] ??= ''; } }
+watch(campos, prepararOperandos, { flush: 'sync' });
+function fuente(o: Origen): Origen {
+  if (o.origen === 'referencia') return { origen: o.origen, clave: o.clave?.trim() ?? '' };
+  if (o.origen === 'historica') return { origen: o.origen, variableId: o.variableId ?? '', periodo: o.periodo ?? 'periodo_anterior' };
+  return { origen: o.origen, variableId: o.variableId ?? '' };
 }
-
-interface Metodologia {
-  id: string;
-  version: number;
-  regla: Regla;
-
-  contexto: {
-    versionVariables: number;
-    frecuencia: string;
-    variables: Variable[];
-
-    ficha?: {
-      clave: string;
-      algoritmo: string;
-      semaforizacion: string;
-    };
-  };
-
-  creadoEn: string;
-  creadoPor: string;
-}
-
-interface Configuracion {
-  indicadorId: string;
-  version: number;
-  metodologias: Metodologia[];
-}
-
-interface Simulacion {
-  valor: string | null;
-  semaforo: 'verde' | 'amarillo' | 'rojo' | null;
-  motivo: string | null;
-}
-
-interface PropuestaFormula {
-  numeradorId: string;
-  denominadorId: string;
-  numeradorCodigo: string;
-  denominadorCodigo: string;
-}
-
-interface PropuestaSemaforo {
-  amarilloDesde: number | null;
-  verdeDesde: number | null;
-}
-
-// ============================================
-// RUTA
-// ============================================
-
-const route = useRoute();
-const id = String(route.params.id);
-
-const endpoint =
-  '/administracion/indicadores/' +
-  encodeURIComponent(id) +
-  '/metodologia';
-
-// ============================================
-// ESTADO
-// ============================================
-
-const indicador = ref<IndicadorAdmin | null>(null);
-const variables = ref<Variable[]>([]);
-
-const versionVariables = ref(0);
-
-const configuracion = ref<Configuracion>({
-  indicadorId: id,
-  version: 0,
-  metodologias: []
-});
-
-// Regla.
-const numeradorId = ref('');
-const denominadorId = ref('');
-
-const amarilloDesde = ref<number | ''>('');
-const verdeDesde = ref<number | ''>('');
-
-// Simulación.
-const numerador = ref<number | ''>('');
-const denominador = ref<number | ''>('');
-
-const resultado = ref<Simulacion | null>(null);
-
-// Estados.
-const cargando = ref(true);
-const guardando = ref(false);
-const simulando = ref(false);
-const cargaCompleta = ref(false);
-
-// Mensajes.
-const error = ref('');
-const mensaje = ref('');
-const errorSimulacion = ref('');
-const mensajePropuesta = ref('');
-
-// ============================================
-// FICHA DOCUMENTAL
-// ============================================
-
-const formulaDocumental = computed(
-  () => indicador.value?.campos.algoritmo?.trim() ?? ''
-);
-
-const semaforoDocumental = computed(
-  () => indicador.value?.campos.semaforizacion?.trim() ?? ''
-);
-
-const variablesDocumentales = computed(
-  () => indicador.value?.campos.variables?.trim() ?? ''
-);
-
-const frecuenciaDocumental = computed(
-  () => indicador.value?.campos.frecuencia ?? ''
-);
-
-const unidadDocumental = computed(
-  () => indicador.value?.campos.unidad ?? ''
-);
-
-// ============================================
-// ÚLTIMA METODOLOGÍA
-// ============================================
-
-const ultima = computed(
-  () => configuracion.value.metodologias[0]
-);
-
-// ============================================
-// REGLA ACTUAL
-// ============================================
-
-const regla = computed(() => ({
-  tipo: 'porcentaje_parte_total' as const,
-  numeradorId: numeradorId.value,
-  denominadorId: denominadorId.value,
-  amarilloDesde: amarilloDesde.value,
-  verdeDesde: verdeDesde.value
-}));
-
-// ============================================
-// DETECTAR CAMBIOS
-// ============================================
-
-const hayCambios = computed(() => {
-  if (!ultima.value) return true;
-
-  const cambiosRegla = Object.entries(
-    regla.value
-  ).some(([key, value]) =>
-    value !== ultima.value?.regla[
-      key as keyof Regla
-    ]
-  );
-
-  const cambiosFicha = (
-    ['clave', 'algoritmo', 'semaforizacion'] as const
-  ).some(key =>
-    ultima.value?.contexto.ficha?.[key] !==
-    indicador.value?.campos[key]
-  );
-
-  return (
-    cambiosRegla ||
-    cambiosFicha ||
-    versionVariables.value !==
-      ultima.value.contexto.versionVariables
-  );
-});
-
-// ============================================
-// COMPATIBILIDAD
-// ============================================
-
-const compatible = computed(() => {
-  if (!indicador.value) return false;
-
-  if (
-    indicador.value.campos.unidad !== '%' ||
-    indicador.value.campos.sentido !== 'Ascendente' ||
-    indicador.value.campos.condicionAcumulacion !==
-      'No acumulable'
-  ) {
-    return false;
+const regla = computed<ReglaConfigurable | null>(() => {
+  if (!tipoCalculo.value || !tipoSemaforo.value) return null;
+  const calculo: ReglaConfigurable['calculo'] = { tipo: tipoCalculo.value };
+  if (tipoCalculo.value === 'suma') calculo.sumandos = campos.value.map(c => fuente(origenes[c] ?? fuenteVacia()));
+  else for (const c of campos.value) calculo[c] = fuente(origenes[c] ?? fuenteVacia());
+  if (tiposCalculo[tipoCalculo.value].factor) calculo.factor = factor.value.trim();
+  let semaforo: ReglaConfigurable['semaforo'];
+  const limites = { amarillo: amarillo.value.trim(), verde: verde.value.trim(), incluyeAmarillo: incluyeAmarillo.value, incluyeVerde: incluyeVerde.value };
+  switch (tipoSemaforo.value) {
+    case 'bandas_ascendentes': case 'bandas_descendentes': semaforo = { tipo: 'bandas', sentido: tipoSemaforo.value === 'bandas_ascendentes' ? 'ascendente' : 'descendente', ...limites }; break;
+    case 'porcentaje_meta': semaforo = { tipo: 'porcentaje_meta', meta: meta.value.trim(), ...limites }; break;
+    case 'tendencia_meta': semaforo = { tipo: 'tendencia_meta', meta: meta.value.trim() || null, incrementosVerde: 2, noIncrementosAmarillo: 2, noIncrementosRojo: 3, secuenciasMixtas: 'pendiente' }; break;
+    case 'comparacion_anterior': semaforo = { tipo: 'comparacion_anterior', incrementoMaximoAmarillo: incrementoMaximoAmarillo.value.trim(), ceroEsVerde: true }; break;
   }
-
-  if (variables.value.length !== 2) {
-    return false;
-  }
-
-  const [parte, total] = variables.value;
-
-  return (
-    parte.tipoDato === 'entero' &&
-    total.tipoDato === 'entero' &&
-    parte.unidadMedida.trim().toLowerCase() ===
-      total.unidadMedida.trim().toLowerCase()
-  );
+  return { tipo: 'configurable', calculo, semaforo };
 });
-
-const bloqueado = computed(() =>
-  !cargaCompleta.value ||
-  cargando.value ||
-  guardando.value ||
-  simulando.value ||
-  !indicador.value ||
-  indicador.value.activo ||
-  !compatible.value
-);
-
-// ============================================
-// VALIDAR REGLA
-// ============================================
-
+const decimalValido = (v: string) => /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(v) && v.length <= 34 && v.replace(/[-.]/g, '').length <= 32;
 const reglaValida = computed(() => {
-  if (
-    !numeradorId.value ||
-    !denominadorId.value ||
-    numeradorId.value === denominadorId.value
-  ) {
-    return false;
-  }
-
-  const ids = new Set(
-    variables.value.map(variable => variable.id)
-  );
-
-  if (
-    !ids.has(numeradorId.value) ||
-    !ids.has(denominadorId.value)
-  ) {
-    return false;
-  }
-
-  const amarillo = amarilloDesde.value;
-  const verde = verdeDesde.value;
-
-  return (
-    typeof amarillo === 'number' &&
-    typeof verde === 'number' &&
-    Number.isFinite(amarillo) &&
-    Number.isFinite(verde) &&
-    amarillo >= 0 &&
-    verde <= 100 &&
-    amarillo < verde
-  );
+  if (!regla.value || !campos.value.length) return false;
+  if (tipoCalculo.value === 'suma' && (!Number.isInteger(numeroSumandos.value) || numeroSumandos.value < 2 || numeroSumandos.value > 50)) return false;
+  if (campos.value.some(c => { const o = fuente(origenes[c] ?? fuenteVacia()); return o.origen === 'referencia' ? !o.clave : !variables.value.some(v => v.id === o.variableId); })) return false;
+  if (tipoCalculo.value && tiposCalculo[tipoCalculo.value].factor && !decimalValido(factor.value.trim())) return false;
+  if ((tipoSemaforo.value.startsWith('bandas_') || tipoSemaforo.value === 'porcentaje_meta') && (!decimalValido(amarillo.value.trim()) || !decimalValido(verde.value.trim()))) return false;
+  if (tipoSemaforo.value === 'porcentaje_meta' && !decimalValido(meta.value.trim())) return false;
+  if (tipoSemaforo.value === 'tendencia_meta' && meta.value.trim() && !decimalValido(meta.value.trim())) return false;
+  return tipoSemaforo.value !== 'comparacion_anterior' || decimalValido(incrementoMaximoAmarillo.value.trim());
 });
-
-const responsablesPendientes = computed(() =>
-  variables.value.filter(variable =>
-    !variable.dependenciaId ||
-    variable.dependenciaActiva === false
-  )
-);
-
-// ============================================
-// ERRORES
-// ============================================
-
-function detalle(cause: unknown): string {
-  if (axios.isAxiosError(cause)) {
-    const data = cause.response?.data as {
-      detail?: string;
-      message?: string;
-    } | undefined;
-
-    return (
-      data?.detail ||
-      data?.message ||
-      'No se pudo conectar con el servidor. Tus cambios se conservan.'
-    );
-  }
-
-  return cause instanceof Error
-    ? cause.message
-    : 'No se pudo completar la operación.';
+function normalizar(r: ReglaAnterior | ReglaConfigurable): ReglaConfigurable {
+  if (r.tipo === 'configurable') return r;
+  return { tipo: 'configurable', calculo: { tipo: 'porcentaje_parte_total', numerador: { origen: 'periodica', variableId: r.numeradorId }, denominador: { origen: 'periodica', variableId: r.denominadorId } },
+    semaforo: { tipo: 'bandas', sentido: 'ascendente', amarillo: String(r.amarilloDesde), verde: String(r.verdeDesde), incluyeAmarillo: true, incluyeVerde: true } };
 }
-
-// ============================================
-// IDENTIFICAR OPERANDOS DOCUMENTALES
-// ============================================
-
-// No ejecuta fórmulas del Excel.
-// Solo identifica una división explícita
-// de dos códigos ya registrados.
-
-const propuestaFormula = computed<
-  PropuestaFormula | null
->(() => {
-  if (!compatible.value) return null;
-
-  const texto = formulaDocumental.value;
-  if (!texto) return null;
-
-  const coincidencias = [
-    ...texto.matchAll(
-      /\b([A-Za-z][A-Za-z0-9_]*)\s*\/\s*([A-Za-z][A-Za-z0-9_]*)\b/g
-    )
-  ];
-
-  if (coincidencias.length !== 1) {
-    return null;
-  }
-
-  const [, parteCodigo, totalCodigo] =
-    coincidencias[0];
-
-  if (
-    !parteCodigo ||
-    !totalCodigo ||
-    parteCodigo.toUpperCase() ===
-      totalCodigo.toUpperCase()
-  ) {
-    return null;
-  }
-
-  const buscar = (codigo: string) =>
-    variables.value.find(variable =>
-      variable.codigo.toUpperCase() ===
-      codigo.toUpperCase()
-    );
-
-  const parte = buscar(parteCodigo);
-  const total = buscar(totalCodigo);
-
-  if (!parte || !total) {
-    return null;
-  }
-
-  return {
-    numeradorId: parte.id,
-    denominadorId: total.id,
-    numeradorCodigo: parte.codigo,
-    denominadorCodigo: total.codigo
-  };
-});
-
-// ============================================
-// IDENTIFICAR UMBRALES DOCUMENTALES
-// ============================================
-
-function leerUmbral(
-  texto: string,
-  color: 'amarillo' | 'verde'
-): number | null {
-  const patrones = [
-    new RegExp(
-      `\\b${color}\\b[^.;\\n]{0,100}?` +
-      `(?:desde|a partir de|mayor o igual a|≥)` +
-      `\\s*(\\d+(?:[.,]\\d+)?)\\s*%`,
-      'i'
-    ),
-
-    new RegExp(
-      `(?:desde|a partir de|mayor o igual a|≥)` +
-      `\\s*(\\d+(?:[.,]\\d+)?)\\s*%` +
-      `[^.;\\n]{0,55}?\\b${color}\\b`,
-      'i'
-    )
-  ];
-
-  for (const patron of patrones) {
-    const coincidencia = texto.match(patron);
-
-    if (!coincidencia?.[1]) {
-      continue;
-    }
-
-    const valor = Number(
-      coincidencia[1].replace(',', '.')
-    );
-
-    if (
-      Number.isFinite(valor) &&
-      valor >= 0 &&
-      valor <= 100
-    ) {
-      return valor;
-    }
-  }
-
-  return null;
+function iguales(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  const x = Object.entries(a), y = Object.entries(b);
+  return x.length === y.length && x.every(([k, v]) => iguales(v, (b as Record<string, unknown>)[k]));
 }
-
-const propuestaSemaforo = computed<
-  PropuestaSemaforo
->(() => {
-  const texto = semaforoDocumental.value;
-
-  const amarillo = leerUmbral(
-    texto,
-    'amarillo'
-  );
-
-  const verde = leerUmbral(
-    texto,
-    'verde'
-  );
-
-  if (
-    amarillo !== null &&
-    verde !== null &&
-    amarillo >= verde
-  ) {
-    return {
-      amarilloDesde: null,
-      verdeDesde: null
-    };
-  }
-
-  return {
-    amarilloDesde: amarillo,
-    verdeDesde: verde
-  };
-});
-
-const hayPropuesta = computed(() =>
-  propuestaFormula.value !== null ||
-  propuestaSemaforo.value.amarilloDesde !== null ||
-  propuestaSemaforo.value.verdeDesde !== null
-);
-
-// ============================================
-// APLICAR PROPUESTA DOCUMENTAL
-// ============================================
-
-function aplicarPropuesta() {
-  if (
-    bloqueado.value ||
-    !hayPropuesta.value
-  ) {
-    return;
-  }
-
-  const formula = propuestaFormula.value;
-  const semaforo = propuestaSemaforo.value;
-
-  if (formula) {
-    numeradorId.value = formula.numeradorId;
-    denominadorId.value = formula.denominadorId;
-  }
-
-  if (semaforo.amarilloDesde !== null) {
-    amarilloDesde.value =
-      semaforo.amarilloDesde;
-  }
-
-  if (semaforo.verdeDesde !== null) {
-    verdeDesde.value =
-      semaforo.verdeDesde;
-  }
-
-  resultado.value = null;
-  errorSimulacion.value = '';
-
-  mensajePropuesta.value =
-    'La propuesta se aplicó al formulario. ' +
-    'Revisa sus parámetros antes de guardarlos. ' +
-    'No se modificó PostgreSQL.';
-}
-
-// ============================================
-// APLICAR CONFIGURACIÓN GUARDADA
-// ============================================
-
+const hayCambios = computed(() => !ultima.value || !iguales(regla.value, normalizar(ultima.value.regla)) || versionVariables.value !== ultima.value.contexto.versionVariables
+  || (['clave', 'algoritmo', 'semaforizacion'] as const).some(k => indicador.value?.campos[k] !== ultima.value?.contexto.ficha?.[k]));
+const necesitaIntegracion = computed(() => !!regla.value && (tipoCalculo.value !== 'porcentaje_parte_total' || tipoSemaforo.value !== 'bandas_ascendentes'
+  || campos.value.some(c => origenes[c]?.origen !== 'periodica') || indicador.value?.campos.condicionAcumulacion !== 'No acumulable'));
 function aplicar(data: Configuracion) {
   configuracion.value = data;
-
+  for (const key of Object.keys(origenes)) delete origenes[key];
+  for (const key of Object.keys(pruebas)) delete pruebas[key];
+  historialTexto.value = ''; resultado.value = null;
   const saved = data.metodologias[0];
-
-  numeradorId.value =
-    saved?.regla.numeradorId ?? '';
-
-  denominadorId.value =
-    saved?.regla.denominadorId ?? '';
-
-  amarilloDesde.value =
-    saved?.regla.amarilloDesde ?? '';
-
-  verdeDesde.value =
-    saved?.regla.verdeDesde ?? '';
+  if (!saved) { tipoCalculo.value = ''; tipoSemaforo.value = ''; factor.value = '100'; amarillo.value = ''; verde.value = ''; meta.value = ''; incrementoMaximoAmarillo.value = ''; return; }
+  const r = normalizar(saved.regla);
+  tipoCalculo.value = r.calculo.tipo; numeroSumandos.value = r.calculo.sumandos?.length ?? 2;
+  prepararOperandos();
+  campos.value.forEach((c, i) => { const o = r.calculo.tipo === 'suma' ? r.calculo.sumandos?.[i] : r.calculo[c] as Origen | undefined; origenes[c] = { ...fuenteVacia(), ...o }; });
+  factor.value = r.calculo.factor ?? '100';
+  const s = r.semaforo;
+  tipoSemaforo.value = s.tipo === 'bandas' ? (s.sentido === 'descendente' ? 'bandas_descendentes' : 'bandas_ascendentes') : s.tipo as TipoSemaforo;
+  amarillo.value = s.amarillo ?? ''; verde.value = s.verde ?? ''; meta.value = s.meta ?? '';
+  incluyeAmarillo.value = s.incluyeAmarillo ?? true; incluyeVerde.value = s.incluyeVerde ?? true;
+  incrementoMaximoAmarillo.value = s.incrementoMaximoAmarillo ?? '';
 }
-
-// ============================================
-// DESCARTAR CAMBIOS LOCALES
-// ============================================
-
-function restablecerFormulario() {
-  if (
-    guardando.value ||
-    simulando.value ||
-    cargando.value
-  ) {
-    return;
-  }
-
-  aplicar(configuracion.value);
-
-  resultado.value = null;
-  errorSimulacion.value = '';
-  mensaje.value = '';
-
-  mensajePropuesta.value =
-    'Se recuperaron los parámetros de la ' +
-    'última versión guardada. ' +
-    'No se modificó PostgreSQL.';
-}
-
-// ============================================
-// RESTABLECER DESDE LA FICHA
-// ============================================
-
-function restablecerDesdeFicha() {
-  if (
-    bloqueado.value ||
-    !hayPropuesta.value
-  ) {
-    return;
-  }
-
-  // 1. Recuperar la última configuración.
-  aplicar(configuracion.value);
-
-  // 2. Recuperar los campos identificables
-  // de la ficha técnica original.
-  aplicarPropuesta();
-
-  resultado.value = null;
-  errorSimulacion.value = '';
-  mensaje.value = '';
-
-  mensajePropuesta.value =
-    'Se recuperaron los valores identificables ' +
-    'de la ficha técnica original. ' +
-    'Revisa numerador, denominador y umbrales ' +
-    'antes de guardar una nueva versión. ' +
-    'No se modificó PostgreSQL.';
-}
-
-// ============================================
-// CARGAR CONFIGURACIÓN
-// ============================================
-
+function detalle(cause: unknown) { return axios.isAxiosError(cause) ? cause.response?.data?.detail || 'No se pudo completar la solicitud. Tus cambios se conservan.' : cause instanceof Error ? cause.message : 'No se pudo completar la operación.'; }
+let solicitud = 0, controlador: AbortController | undefined;
 async function cargar() {
-  if (
-    guardando.value ||
-    simulando.value
-  ) {
-    return;
-  }
-
-  cargando.value = true;
-  cargaCompleta.value = false;
-
-  error.value = '';
-  mensaje.value = '';
-  mensajePropuesta.value = '';
-
-  resultado.value = null;
-  errorSimulacion.value = '';
-
+  const actual = ++solicitud, vista = contexto.value;
+  controlador?.abort(); controlador = new AbortController();
+  cargaCompleta.value = false; indicador.value = null; variables.value = []; resultado.value = null; error.value = ''; mensaje.value = '';
+  cargando.value = auth.isAdmin;
+  if (!auth.isAdmin) return;
   try {
-    const [
-      ficha,
-      entradas,
-      config
-    ] = await Promise.all([
-      obtenerIndicadorAdmin(id),
-
-      api.get<{
-        version: number;
-        variables: Variable[];
-      }>(
-        endpoint.replace(
-          '/metodologia',
-          '/variables'
-        )
-      ),
-
-      api.get<Configuracion>(endpoint)
-    ]);
-
-    indicador.value = ficha;
-    variables.value = entradas.data.variables;
-    versionVariables.value = entradas.data.version;
-
-    aplicar(config.data);
-    cargaCompleta.value = true;
-
-  } catch (cause) {
-    error.value = detalle(cause);
-
-  } finally {
-    cargando.value = false;
-  }
+    const [ficha, entradas, config] = await Promise.all([obtenerIndicadorAdmin(id.value),
+      api.get<{ indicadorId: string; version: number; variables: Variable[] }>(endpoint.value.replace('/metodologia', '/variables'), { signal: controlador.signal }), api.get<Configuracion>(endpoint.value, { signal: controlador.signal })]);
+    if (actual !== solicitud || vista !== contexto.value) return;
+    if (ficha.id !== id.value || entradas.data.indicadorId !== id.value || config.data.indicadorId !== id.value) throw new Error('La configuración recibida no corresponde al indicador. Recarga.');
+    indicador.value = ficha; variables.value = entradas.data.variables; versionVariables.value = entradas.data.version;
+    aplicar(config.data); cargaCompleta.value = true;
+  } catch (cause) { if (actual === solicitud && vista === contexto.value && !axios.isCancel(cause)) error.value = detalle(cause); }
+  finally { if (actual === solicitud) cargando.value = false; }
 }
-
-// ============================================
-// GUARDAR VERSIÓN METODOLÓGICA
-// ============================================
-
 async function guardar() {
-  if (
-    bloqueado.value ||
-    !reglaValida.value ||
-    !hayCambios.value
-  ) {
-    return;
-  }
-
-  guardando.value = true;
-
-  error.value = '';
-  mensaje.value = '';
-  mensajePropuesta.value = '';
-
+  if (bloqueado.value || !reglaValida.value || !hayCambios.value) return;
+  const actual = solicitud, vista = contexto.value;
+  guardando.value = true; error.value = ''; mensaje.value = '';
   try {
-    const { data } = await api.put<Configuracion>(
-      endpoint,
-      {
-        version: configuracion.value.version,
-        versionVariables: versionVariables.value,
-        regla: regla.value
-      }
-    );
-
-    aplicar(data);
-
-    mensaje.value =
-      `Versión ${data.version} guardada. ` +
-      'El indicador sigue inactivo y sin ' +
-      'periodo de inicio.';
-
-  } catch (cause) {
-    error.value = detalle(cause);
-
-  } finally {
-    guardando.value = false;
-  }
+    const { data } = await api.put<Configuracion>(endpoint.value, { version: configuracion.value.version, versionVariables: versionVariables.value, regla: regla.value });
+    if (actual !== solicitud || vista !== contexto.value) return;
+    if (data.indicadorId !== id.value) throw new Error('La respuesta de guardado no corresponde al indicador. Recarga.');
+    aplicar(data); mensaje.value = `Versión ${data.version} guardada. El indicador sigue inactivo. Revisa los requisitos de activación.`;
+  } catch (cause) { if (actual === solicitud && vista === contexto.value) error.value = detalle(cause); }
+  finally { if (actual === solicitud) guardando.value = false; }
 }
-
-// ============================================
-// SIMULAR CÁLCULO
-// ============================================
-
 async function simular() {
-  if (
-    bloqueado.value ||
-    !reglaValida.value ||
-    numerador.value === '' ||
-    denominador.value === ''
-  ) {
-    return;
-  }
-
+  if (bloqueado.value || !reglaValida.value) return;
+  resultado.value = null; error.value = '';
+  const valores = Object.fromEntries(campos.value.map(c => [c, (pruebas[c] ?? '').trim()]));
+  const historial = historialTexto.value.split(/\r?\n/).map(v => v.trim()).filter(Boolean);
+  if (Object.values(valores).some(v => !decimalValido(v)) || historial.length > 3 || historial.some(v => !decimalValido(v))) { error.value = 'Completa los valores de prueba con punto decimal y hasta 32 dígitos; hasta tres antecedentes, uno por línea.'; return; }
+  const actual = solicitud, vista = contexto.value, seleccion = JSON.stringify(regla.value);
   simulando.value = true;
-  resultado.value = null;
-  errorSimulacion.value = '';
-
   try {
-    const { data } = await api.post<Simulacion>(
-      endpoint + '/simular',
-      {
-        versionVariables: versionVariables.value,
-        regla: regla.value,
-        numerador: numerador.value,
-        denominador: denominador.value
-      }
-    );
-
-    resultado.value = data;
-
-  } catch (cause) {
-    errorSimulacion.value = detalle(cause);
-
-  } finally {
-    simulando.value = false;
-  }
+    const { data } = await api.post<Resultado>(endpoint.value + '/simular', { versionVariables: versionVariables.value, regla: regla.value, valores, historial });
+    if (actual === solicitud && vista === contexto.value && seleccion === JSON.stringify(regla.value)) resultado.value = data;
+  } catch (cause) { if (actual === solicitud && vista === contexto.value) error.value = detalle(cause); }
+  finally { if (actual === solicitud) simulando.value = false; }
 }
-
-// ============================================
-// LIMPIAR SIMULACIÓN AL CAMBIAR PARÁMETROS
-// ============================================
-
-watch(
-  [
-    regla,
-    numerador,
-    denominador
-  ],
-  () => {
-    resultado.value = null;
-    errorSimulacion.value = '';
-    mensaje.value = '';
-  },
-  { flush: 'sync' }
-);
-
-// ============================================
-// INICIALIZACIÓN
-// ============================================
-
-onMounted(() => {
-  void cargar();
-});
+watch([regla, () => JSON.stringify(pruebas), historialTexto], () => { resultado.value = null; mensaje.value = ''; }, { flush: 'sync' });
+watch(contexto, () => { guardando.value = false; simulando.value = false; void cargar(); }, { flush: 'sync' });
+onMounted(() => { void cargar(); });
+onUnmounted(() => { ++solicitud; controlador?.abort(); });
 </script>
 
 <template>
-  <section class="panel metodologia-indicador">
-
-    <!-- REGRESAR -->
-
-    <router-link
-      :to="{ name: 'AdministradorIndicadores' }"
-      class="enlace-regresar"
-    >
-      ← Regresar a Indicadores
-    </router-link>
-
-    <!-- ENCABEZADO -->
-
-    <div class="panel-header">
-      <div>
-        <span class="eyebrow">
-          CONFIGURACIÓN DEL INDICADOR
-        </span>
-
-        <h2>Cálculo y semáforo</h2>
-
-        <p v-if="indicador">
-          <strong>
-            {{ indicador.campos.clave }}
-          </strong>
-          —
-          {{ indicador.campos.nombre }}
-        </p>
-      </div>
-
-      <router-link
-        class="btn-secundario"
-        :to="{
-          name: 'AdministradorVariablesIndicador',
-          params: { id }
-        }"
-      >
-        Variables y dependencias
-      </router-link>
-    </div>
-
-    <!-- MENSAJES -->
-
-    <p
-      v-if="cargando"
-      class="nota"
-      role="status"
-    >
-      Cargando metodología...
-    </p>
-
-    <div
-      v-if="error"
-      class="error"
-      role="alert"
-    >
-      <p>{{ error }}</p>
-
-      <button
-        type="button"
-        class="btn-secundario"
-        :disabled="
-          guardando ||
-          simulando ||
-          cargando
-        "
-        @click="cargar"
-      >
-        Recargar configuración
-        (descarta cambios sin guardar)
-      </button>
-    </div>
-
-    <p
-      v-if="mensaje"
-      class="mensaje"
-      role="status"
-    >
-      {{ mensaje }}
-    </p>
-
-    <SimuladorCalculo :key="$route.fullPath" />
-
-    <template
-      v-if="indicador && cargaCompleta"
-    >
-
-      <!-- INTRODUCCIÓN -->
-
-      <p class="nota">
-        Configura una metodología versionada.
-        El periodo de inicio se elegirá
-        al activar el indicador.
-        Guardar aquí no habilita capturas
-        ni publica resultados.
-      </p>
-
-      <router-link
-        class="btn-secundario"
-        :to="{
-          name: 'AdministradorActivacionIndicador',
-          params: { id }
-        }"
-      >
-        Revisar activación e inicio
-      </router-link>
-
-      <p
-        v-if="indicador.activo"
-        class="error"
-        role="alert"
-      >
-        El indicador está activo.
-        Sus reglas no pueden modificarse
-        mediante este formulario.
-      </p>
-
-      <!-- ===================================
-           REFERENCIA DOCUMENTAL
-      ==================================== -->
-
-      <section
-        class="referencia-documental"
-        aria-labelledby="titulo-ficha"
-      >
-        <div class="seccion-titulo">
-          <div>
-            <span class="etiqueta">
-              FICHA TÉCNICA ORIGINAL
-            </span>
-
-            <h3 id="titulo-ficha">
-              Información documental
-            </h3>
-
-            <p>
-              Estos datos provienen del
-              catálogo original. No constituyen
-              por sí mismos una metodología
-              operativa aprobada.
-            </p>
-          </div>
-        </div>
-
-        <div class="referencia-grid">
-
-          <div class="referencia-bloque">
-            <span class="referencia-label">
-              Fórmula original
-            </span>
-
-            <pre class="referencia-texto">{{
-              formulaDocumental ||
-              'No especificada'
-            }}</pre>
-          </div>
-
-          <div class="referencia-bloque">
-            <span class="referencia-label">
-              Semáforo original
-            </span>
-
-            <pre class="referencia-texto">{{
-              semaforoDocumental ||
-              'No especificado'
-            }}</pre>
-          </div>
-
-          <div class="referencia-bloque">
-            <span class="referencia-label">
-              Variables documentales
-            </span>
-
-            <pre class="referencia-texto">{{
-              variablesDocumentales ||
-              'No especificadas'
-            }}</pre>
-          </div>
-
-          <div class="referencia-bloque">
-            <span class="referencia-label">
-              Frecuencia y unidad
-            </span>
-
-            <p>
-              {{ frecuenciaDocumental }}
-              ·
-              {{ unidadDocumental }}
-            </p>
-
-            <span class="referencia-aclaracion">
-              Zona horaria: America/Mexico_City
-            </span>
-          </div>
-
-        </div>
-      </section>
-
-      <!-- ===================================
-           COMPATIBILIDAD
-      ==================================== -->
-
-
-      <section
-        class="compatibilidad-metodo"
-        aria-labelledby="titulo-compatibilidad"
-      >
-        <div class="seccion-titulo">
-          <div>
-            <span class="etiqueta">
-              CONFIGURACIÓN OPERATIVA
-            </span>
-
-            <h3 id="titulo-compatibilidad">
-              Compatibilidad del cálculo
-            </h3>
-          </div>
-
-          <span
-            class="estado-compatibilidad"
-            :class="
-              compatible
-                ? 'es-compatible'
-                : 'no-compatible'
-            "
-          >
-            {{
-              compatible
-                ? 'Compatible'
-                : 'Requiere revisión'
-            }}
-          </span>
-        </div>
-
-        <p v-if="compatible" class="nota">
-          El indicador cumple las condiciones
-          estructurales del motor:
-          porcentaje ascendente,
-          no acumulable,
-          con dos variables enteras
-          de la misma unidad.
-        </p>
-
-        <p v-else class="nota">
-          El motor actual solo admite
-          porcentajes ascendentes,
-          no acumulables,
-          con dos variables enteras de
-          la misma unidad.
-          Revisa la ficha técnica y las
-          variables antes de continuar.
-        </p>
-
-        <div class="compatibilidad-resumen">
-
-          <div>
-            <span>Variables registradas</span>
-
-            <strong>
-              {{ variables.length }}
-            </strong>
-          </div>
-
-          <div>
-            <span>Responsables pendientes</span>
-
-            <strong>
-              {{ responsablesPendientes.length }}
-            </strong>
-          </div>
-
-          <div>
-            <span>Versión actual</span>
-
-            <strong>
-              {{
-                ultima
-                  ? `v${ultima.version}`
-                  : 'Sin versión'
-              }}
-            </strong>
-          </div>
-
-        </div>
-      </section>
-
-      <!-- ===================================
-           PROPUESTA DOCUMENTAL
-      ==================================== -->
-
-      <section
-        class="preparacion-asistida"
-        aria-labelledby="titulo-propuesta"
-      >
-        <div class="seccion-titulo">
-          <div>
-            <span class="etiqueta">
-              ASISTENCIA DESDE LA FICHA
-            </span>
-
-            <h3 id="titulo-propuesta">
-              Propuesta de configuración
-            </h3>
-
-            <p>
-              Identificamos únicamente
-              referencias explícitas de la ficha.
-              Debes revisar y confirmar
-              los parámetros antes de guardarlos.
-            </p>
-          </div>
-        </div>
-
-        <div class="propuestas-grid">
-
-          <!-- OPERANDOS -->
-
-          <div class="propuesta-bloque">
-            <span class="referencia-label">
-              Operandos sugeridos
-            </span>
-
-            <template v-if="propuestaFormula">
-              <p>
-                <strong>Numerador:</strong>
-                {{ propuestaFormula.numeradorCodigo }}
-              </p>
-
-              <p>
-                <strong>Denominador:</strong>
-                {{ propuestaFormula.denominadorCodigo }}
-              </p>
-            </template>
-
-            <p v-else class="nota">
-              No se encontró una división
-              inequívoca entre las variables
-              registradas. Puedes seleccionar
-              los operandos manualmente.
-            </p>
-          </div>
-
-          <!-- UMBRALES -->
-
-          <div class="propuesta-bloque">
-            <span class="referencia-label">
-              Umbrales sugeridos
-            </span>
-
-            <p>
-              <strong>
-                Amarillo desde:
-              </strong>
-
-              {{
-                propuestaSemaforo.amarilloDesde
-                  === null
-                  ? 'Por definir'
-                  : propuestaSemaforo.amarilloDesde + ' %'
-              }}
-            </p>
-
-            <p>
-              <strong>
-                Verde desde:
-              </strong>
-
-              {{
-                propuestaSemaforo.verdeDesde
-                  === null
-                  ? 'Por definir'
-                  : propuestaSemaforo.verdeDesde + ' %'
-              }}
-            </p>
-          </div>
-
-        </div>
-
-        <p
-          v-if="mensajePropuesta"
-          class="mensaje"
-          role="status"
-        >
-          {{ mensajePropuesta }}
-        </p>
-
-        <!-- BOTONES DE LA PROPUESTA -->
-
-        <div class="propuesta-acciones">
-
-          <button
-            type="button"
-            class="btn-secundario"
-            :disabled="
-              bloqueado ||
-              !hayPropuesta
-            "
-            @click="aplicarPropuesta"
-          >
-            Aplicar propuesta al formulario
-          </button>
-
-          <button
-            type="button"
-            class="btn-secundario"
-            :disabled="
-              bloqueado ||
-              !hayPropuesta
-            "
-            @click="restablecerDesdeFicha"
-          >
-            Restablecer desde la ficha técnica
-          </button>
-
-          <span class="nota">
-            Ninguna de estas acciones
-            modifica PostgreSQL.
-          </span>
-
-        </div>
-      </section>
-
-      <!-- ===================================
-           CAMBIOS DE VARIABLES
-      ==================================== -->
-
-      <p
-        v-if="
-          ultima &&
-          ultima.contexto.versionVariables !==
-            versionVariables
-        "
-        class="nota"
-        role="status"
-      >
-        Las variables o sus responsables
-        cambiaron después de la última
-        versión metodológica.
-
-        Guarda una nueva versión para
-        conservar la configuración actual.
-      </p>
-
-      <!-- ===================================
-           FORMULARIO DE CÁLCULO Y SEMÁFORO
-      ==================================== -->
-
+  <section class="panel metodologia-indicador" :aria-busy="cargando">
+    <router-link :to="{ name: 'AdministradorIndicadores' }">← Regresar a Indicadores</router-link>
+    <header><span class="eyebrow">CONFIGURACIÓN DEL INDICADOR</span><h2>Cálculo y semáforo</h2><p v-if="indicador"><strong>{{ indicador.campos.clave }}</strong> — {{ indicador.campos.nombre }}</p></header>
+    <p v-if="!auth.isAdmin" role="alert">Esta sección es exclusiva de Administración.</p>
+    <p v-if="cargando" role="status">Cargando metodología…</p>
+    <div v-if="error" class="error" role="alert"><p>{{ error }}</p><button type="button" class="btn-secundario" :disabled="cargando || guardando || simulando" @click="cargar">Recargar configuración y descartar cambios</button></div>
+    <p v-if="mensaje" role="status" class="nota">{{ mensaje }}</p>
+    <template v-if="indicador && cargaCompleta">
+      <nav class="acciones" aria-label="Preparación del indicador"><router-link class="btn-secundario" :to="{ name: 'AdministradorVariablesIndicador', params: { id } }">Variables y dependencias</router-link><router-link class="btn-secundario" :to="{ name: 'AdministradorActivacionIndicador', params: { id } }">Revisar preparación y activación</router-link></nav>
+      <p v-if="indicador.activo" class="nota" role="status">El indicador está activo. Su cálculo y semáforo están en solo lectura.</p>
+      <details class="referencia"><summary>Consultar la ficha documental</summary><h3>Algoritmo de la ficha</h3><pre>{{ indicador.campos.algoritmo }}</pre><h3>Semaforización de la ficha</h3><pre>{{ indicador.campos.semaforizacion }}</pre><p>Selecciona sus tipos y parámetros explícitos. El texto no se ejecuta ni se interpreta como aprobación.</p></details>
+      <p class="nota">Cálculo y semáforo se configuran por separado y se guardan juntos como una nueva versión. Guardar no activa el indicador ni publica resultados.</p>
       <form @submit.prevent="guardar">
-        <fieldset
-          class="regla-form"
-          :disabled="bloqueado"
-        >
-          <legend>
-            Regla de porcentaje
-            · P = parte / total × 100
-          </legend>
-
-          <div class="regla-campos">
-
-            <label>
-              Numerador (parte)
-
-              <select
-                v-model="numeradorId"
-                required
-              >
-                <option value="" disabled>
-                  Selecciona la variable
-                </option>
-
-                <option
-                  v-for="variable in variables"
-                  :key="variable.id"
-                  :value="variable.id"
-                >
-                  {{ variable.codigo }}
-                  —
-                  {{ variable.descripcion }}
-                </option>
-              </select>
-            </label>
-
-            <label>
-              Denominador (total)
-
-              <select
-                v-model="denominadorId"
-                required
-              >
-                <option value="" disabled>
-                  Selecciona la variable
-                </option>
-
-                <option
-                  v-for="variable in variables"
-                  :key="variable.id"
-                  :value="variable.id"
-                >
-                  {{ variable.codigo }}
-                  —
-                  {{ variable.descripcion }}
-                </option>
-              </select>
-            </label>
-
-            <label>
-              Amarillo desde (%)
-
-              <input
-                v-model.number="amarilloDesde"
-                type="number"
-                min="0"
-                max="100"
-                step="any"
-                required
-              />
-            </label>
-
-            <label>
-              Verde desde (%)
-
-              <input
-                v-model.number="verdeDesde"
-                type="number"
-                min="0"
-                max="100"
-                step="any"
-                required
-              />
-            </label>
-
+        <fieldset :disabled="bloqueado"><legend>1. Cálculo del indicador</legend>
+          <label>Tipo de cálculo<select v-model="tipoCalculo" required><option value="" disabled>Selecciona el cálculo</option><option v-for="(t, clave) in tiposCalculo" :key="clave" :value="clave">{{ t.nombre }}</option></select></label>
+          <p v-if="tipoCalculo" class="formula">{{ tiposCalculo[tipoCalculo].formula }}</p>
+          <label v-if="tipoCalculo && tiposCalculo[tipoCalculo].factor">Factor<input v-model="factor" type="text" inputmode="decimal" required maxlength="34" /><small>1 para cociente, 100 para porcentaje, 1000 por mil, 100000 por cien mil.</small></label>
+          <label v-if="tipoCalculo === 'suma'">Número de sumandos<input v-model.number="numeroSumandos" type="number" min="2" max="50" required /></label>
+          <div v-for="campo in campos" :key="campo" class="operando"><h4>{{ tituloOperando(campo) }}</h4>
+            <div v-if="origenes[campo]" class="campos-grid">
+              <label>Origen<select v-model="origenes[campo].origen"><option value="periodica">Captura periódica</option><option value="historica">Antecedente automático — pendiente de integración</option><option value="referencia">Referencia fija — pendiente de integración</option></select></label>
+              <label v-if="origenes[campo].origen !== 'referencia'">Variable<select v-model="origenes[campo].variableId" required><option value="" disabled>Selecciona una variable registrada</option><option v-for="v in variables" :key="v.id" :value="v.id">{{ v.codigo }} — {{ v.descripcion }} ({{ v.unidadMedida }})</option></select></label>
+              <label v-else>Clave de la referencia requerida<input v-model="origenes[campo].clave" type="text" maxlength="100" required /><small>Identifica el requerimiento; no registra ni autoriza un valor fijo.</small></label>
+              <label v-if="origenes[campo].origen === 'historica'">Periodo del antecedente<select v-model="origenes[campo].periodo"><option value="periodo_anterior">Periodo natural anterior</option><option value="mismo_periodo_anio_anterior">Mismo periodo del año anterior</option></select></label>
+            </div>
           </div>
-
-          <p class="nota">
-            Rojo: menor al umbral amarillo.
-            Amarillo: desde ese umbral
-            y menor al verde.
-            Verde: desde el umbral verde.
-          </p>
-
-          <p class="nota">
-            Los conteos son enteros
-            no negativos y la parte
-            no puede superar al total.
-            Si ambos son cero, el
-            resultado no tiene valor ni color.
-          </p>
-
-          <!-- RESPONSABLES -->
-
-          <h4 class="subtitulo-responsables">
-            Responsables de las variables
-          </h4>
-
-          <ul class="responsables">
-            <li
-              v-for="variable in variables"
-              :key="variable.id"
-            >
-              <strong>
-                {{ variable.codigo }}
-              </strong>
-              :
-              {{
-                variable.dependenciaNombre ||
-                'Sin dependencia asignada'
-              }}
-
-              <span
-                v-if="
-                  variable.dependenciaActiva === false
-                "
-              >
-                (inactiva)
-              </span>
-            </li>
-          </ul>
-
-          <p
-            v-if="responsablesPendientes.length"
-            class="nota"
-          >
-            Puedes preparar la metodología,
-            pero debes completar los
-            responsables antes de activar.
-          </p>
-
-          <!-- GUARDADO -->
-
-          <div class="acciones-formulario">
-            <button
-              type="submit"
-              class="btn-principal"
-              :disabled="
-                !reglaValida ||
-                !hayCambios
-              "
-            >
-              {{
-                guardando
-                  ? 'Guardando...'
-                  : 'Guardar versión de metodología'
-              }}
-            </button>
-
-            <button
-              type="button"
-              class="btn-secundario"
-              :disabled="
-                guardando ||
-                simulando ||
-                cargando ||
-                !hayCambios
-              "
-              @click="restablecerFormulario"
-            >
-              Descartar cambios
-            </button>
-          </div>
-
+          <p v-if="!variables.length" class="nota">Registra las variables en Variables y dependencias para vincular entradas periódicas o históricas.</p>
         </fieldset>
-      </form>
-
-      <!-- ===================================
-           SIMULACIÓN
-      ==================================== -->
-
-      <form @submit.prevent="simular">
-        <fieldset
-          class="regla-form"
-          :disabled="bloqueado"
-        >
-          <legend>
-            Probar cálculo
-          </legend>
-
-          <p class="nota">
-            Utiliza los parámetros visibles
-            sin crear capturas ni resultados
-            publicados.
-          </p>
-
-          <div class="regla-campos">
-
-            <label>
-              Valor de la parte
-
-              <input
-                v-model.number="numerador"
-                type="number"
-                min="0"
-                max="9007199254740991"
-                step="1"
-                required
-              />
-            </label>
-
-            <label>
-              Valor del total
-
-              <input
-                v-model.number="denominador"
-                type="number"
-                min="0"
-                max="9007199254740991"
-                step="1"
-                required
-              />
-            </label>
-
-          </div>
-
-          <button
-            type="submit"
-            class="btn-secundario"
-            :disabled="
-              !reglaValida ||
-              numerador === '' ||
-              denominador === ''
-            "
-          >
-            {{
-              simulando
-                ? 'Calculando...'
-                : 'Probar cálculo'
-            }}
-          </button>
-
+        <fieldset :disabled="bloqueado"><legend>2. Regla de semaforización</legend>
+          <label>Tipo de semáforo<select v-model="tipoSemaforo" required><option value="" disabled>Selecciona la regla de semáforo</option><option v-for="(nombre, clave) in tiposSemaforo" :key="clave" :value="clave">{{ nombre }}</option></select></label>
+          <p>En el anexo: 36 fichas por bandas, 25 por tendencia/meta, una por porcentaje de meta y una por comparación anterior. Las bandas usan la unidad del resultado, no siempre porcentaje.</p>
+          <template v-if="tipoSemaforo.startsWith('bandas_') || tipoSemaforo === 'porcentaje_meta'">
+            <div class="campos-grid">
+              <label>Umbral amarillo ({{ unidadSemaforo }})<input v-model="amarillo" type="text" inputmode="decimal" maxlength="34" required /></label>
+              <label>Condición para amarillo<select v-model="incluyeAmarillo"><option :value="true">{{ tipoSemaforo === 'bandas_descendentes' ? 'Menor o igual al umbral' : 'Mayor o igual al umbral' }}</option><option :value="false">{{ tipoSemaforo === 'bandas_descendentes' ? 'Menor que el umbral' : 'Mayor que el umbral' }}</option></select></label>
+              <label>Umbral verde ({{ unidadSemaforo }})<input v-model="verde" type="text" inputmode="decimal" maxlength="34" required /></label>
+              <label>Condición para verde<select v-model="incluyeVerde"><option :value="true">{{ tipoSemaforo === 'bandas_descendentes' ? 'Menor o igual al umbral' : 'Mayor o igual al umbral' }}</option><option :value="false">{{ tipoSemaforo === 'bandas_descendentes' ? 'Menor que el umbral' : 'Mayor que el umbral' }}</option></select></label>
+            </div><p>Se evalúa primero verde, después amarillo y, si no cumple ninguno, rojo. Ejemplo: amarillo &gt;75 y verde ≥90 conserva el 75 exacto en rojo. Usa los límites exactos de cada ficha.</p>
+          </template>
+          <label v-if="tipoSemaforo === 'porcentaje_meta' || tipoSemaforo === 'tendencia_meta'">Meta en la misma unidad del indicador<input v-model="meta" type="text" inputmode="decimal" maxlength="34" :required="tipoSemaforo === 'porcentaje_meta'" /><small>Porcentaje de meta = resultado / meta × 100; exige meta positiva. Para una meta de 90 % escribe 90, no 0.9. En tendencia puede quedar pendiente, sin inventar un valor.</small></label>
+          <p v-if="tipoSemaforo === 'tendencia_meta'" class="nota">Verde por meta del resultado evaluado o dos incrementos consecutivos; amarillo tras dos cambios sin incremento; rojo tras tres. Secuencias mixtas pendientes: sin color. No se saltan periodos ausentes.</p>
+          <template v-if="tipoSemaforo === 'comparacion_anterior'"><label>Incremento máximo para amarillo<input v-model="incrementoMaximoAmarillo" type="text" inputmode="decimal" maxlength="34" required /></label><p>Cero o disminución: verde. Sin cambio positivo o incremento hasta el límite: amarillo. Incremento mayor: rojo. Usa la unidad del resultado (por ejemplo, 2 quejas por mil).</p></template>
         </fieldset>
-
-        <p
-          v-if="errorSimulacion"
-          class="error"
-          role="alert"
-        >
-          {{ errorSimulacion }}
-        </p>
-
-        <div
-          v-if="resultado"
-          class="resultado-prueba"
-          role="status"
-        >
-          <template
-            v-if="
-              resultado.motivo ===
-              'DENOMINADOR_CERO'
-            "
-          >
-            Sin dato: el total es cero.
-            No se asigna valor ni color.
-          </template>
-
-          <template v-else>
-            <strong>
-              Resultado de prueba:
-              {{ resultado.valor }} %
-            </strong>
-
-            <span>
-              Semáforo:
-              {{ resultado.semaforo }}
-            </span>
-          </template>
-        </div>
+        <p v-if="necesitaIntegracion" class="nota" role="status">Puede guardarse como preparación. Requiere completar su integración operativa antes de activar; antecedentes y referencias no serán campos editables de Captura.</p>
+        <p v-if="ultima" class="nota">Última versión: {{ ultima.version }}. Las anteriores se conservan; los responsables se revisan al activar.</p>
+        <div class="acciones"><button class="btn-principal" type="submit" :disabled="bloqueado || !reglaValida || !hayCambios">{{ guardando ? 'Guardando…' : 'Guardar cálculo y semáforo' }}</button><button class="btn-secundario" type="button" :disabled="bloqueado" @click="aplicar(configuracion)">Descartar cambios del formulario</button></div>
       </form>
-
-      <!-- ===================================
-           HISTORIAL
-      ==================================== -->
-
-      <details
-        v-if="configuracion.metodologias.length"
-        class="historial"
-      >
-        <summary>
-          Versiones guardadas
-          ({{ configuracion.metodologias.length }})
-        </summary>
-
-        <article
-          v-for="metodologia in configuracion.metodologias"
-          :key="metodologia.id"
-        >
-          <h3>
-            Versión {{ metodologia.version }}
-          </h3>
-
-          <p>
-            {{
-              new Date(
-                metodologia.creadoEn
-              ).toLocaleString('es-MX', {
-                timeZone: 'America/Mexico_City'
-              })
-            }}
-
-            · Administrador ID
-            {{ metodologia.creadoPor }}
-          </p>
-
-          <p>
-            P =
-            {{
-              metodologia.contexto.variables.find(
-                variable =>
-                  variable.id ===
-                  metodologia.regla.numeradorId
-              )?.codigo || '?'
-            }}
-            /
-            {{
-              metodologia.contexto.variables.find(
-                variable =>
-                  variable.id ===
-                  metodologia.regla.denominadorId
-              )?.codigo || '?'
-            }}
-            × 100
-
-            · {{ metodologia.contexto.frecuencia }}
-          </p>
-
-          <p>
-            Amarillo desde
-            {{ metodologia.regla.amarilloDesde }} %
-            · Verde desde
-            {{ metodologia.regla.verdeDesde }} %
-          </p>
-
-          <ul>
-            <li
-              v-for="variable in metodologia.contexto.variables"
-              :key="variable.id"
-            >
-              {{ variable.codigo }}:
-              {{
-                variable.dependenciaNombre ||
-                'Sin asignar'
-              }}
-            </li>
-          </ul>
-        </article>
-      </details>
-
+      <form v-if="regla" class="prueba" @submit.prevent="simular"><fieldset :disabled="bloqueado"><legend>3. Probar la configuración seleccionada</legend>
+        <p>Valores manuales exclusivamente de prueba. No se guardan ni se usan como antecedentes reales. El cálculo y semáforo son los seleccionados arriba.</p>
+        <div class="campos-grid"><label v-for="campo in campos" :key="campo">{{ tituloOperando(campo) }} de prueba<input v-model="pruebas[campo]" type="text" inputmode="decimal" maxlength="34" required /></label></div>
+        <label v-if="tipoSemaforo === 'tendencia_meta' || tipoSemaforo === 'comparacion_anterior'">Resultados anteriores de prueba<textarea v-model="historialTexto" rows="3" /><small>Hasta tres, uno por línea, del más antiguo al más reciente, simulando periodos contiguos validados. No se consulta el historial real.</small></label>
+        <button class="btn-secundario" type="submit" :disabled="bloqueado || !reglaValida">{{ simulando ? 'Simulando…' : 'Simular cálculo y semáforo' }}</button>
+      </fieldset><div v-if="resultado" class="resultado" role="status"><strong>{{ resultado.valor === null ? 'Sin resultado numérico' : `Resultado de prueba: ${resultado.valor}` }}</strong><p>Semáforo: {{ resultado.semaforo ?? 'sin color' }}.</p><p v-if="resultado.motivo">{{ motivos[resultado.motivo] ?? resultado.motivo }}</p><p>Sin publicación ni modificación de capturas. Sin color no equivale a incumplimiento gris.</p></div></form>
     </template>
   </section>
 </template>
 
 <style scoped>
-/* ============================================
-   ESTRUCTURA GENERAL
-============================================ */
-
-.metodologia-indicador > .panel-header {
-  margin-top: 24px;
-}
-
-.metodologia-indicador .nota {
-  margin: 16px 0;
-  line-height: 1.6;
-}
-
-.metodologia-indicador .error p {
-  margin: 0 0 12px;
-}
-
-.enlace-regresar {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-/* ============================================
-   SECCIONES
-============================================ */
-
-.referencia-documental,
-.preparacion-asistida,
-.compatibilidad-metodo {
-  margin: 24px 0;
-  padding: 22px;
-  border: 1px solid #e2e6eb;
-  border-radius: 12px;
-  background: #fff;
-}
-
-.referencia-documental {
-  background: #fbfaf9;
-}
-
-.preparacion-asistida {
-  border-color: #dce6ef;
-}
-
-.seccion-titulo {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 14px;
-  margin-bottom: 20px;
-}
-
-.seccion-titulo h3 {
-  margin: 5px 0 8px;
-  color: #70273b;
-  font-size: 18px;
-  font-weight: 800;
-}
-
-.seccion-titulo p {
-  margin: 0;
-  color: #64707d;
-  font-size: 13px;
-  line-height: 1.7;
-}
-
-.etiqueta {
-  color: #245a81;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-}
-
-/* ============================================
-   REFERENCIA DOCUMENTAL
-============================================ */
-
-.referencia-grid {
-  display: grid;
-  grid-template-columns:
-    repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.referencia-bloque {
-  min-width: 0;
-  padding: 17px;
-  border: 1px solid #e8e5e3;
-  border-radius: 10px;
-  background: #fff;
-}
-
-.referencia-label {
-  display: block;
-  margin-bottom: 11px;
-  color: #70273b;
-  font-size: 11px;
-  font-weight: 800;
-}
-
-.referencia-texto {
-  margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  color: #343b45;
-  font: inherit;
-  font-size: 13px;
-  line-height: 1.8;
-}
-
-.referencia-bloque p {
-  margin: 0;
-  color: #343b45;
-  font-size: 13px;
-}
-
-.referencia-aclaracion {
-  display: block;
-  margin-top: 8px;
-  color: #77818b;
-  font-size: 11px;
-}
-
-/* ============================================
-   COMPATIBILIDAD
-============================================ */
-
-.estado-compatibilidad {
-  display: inline-flex;
-  align-items: center;
-  padding: 8px 12px;
-  border-radius: 20px;
-  font-size: 11px;
-  font-weight: 800;
-  white-space: nowrap;
-}
-
-.estado-compatibilidad.es-compatible {
-  background: #eaf7f0;
-  color: #24624c;
-}
-
-.estado-compatibilidad.no-compatible {
-  background: #fff4e7;
-  color: #946126;
-}
-
-.compatibilidad-resumen {
-  display: grid;
-  grid-template-columns:
-    repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.compatibilidad-resumen > div {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-  padding: 14px;
-  border: 1px solid #e6ebef;
-  border-radius: 10px;
-  background: #f5f7fa;
-}
-
-.compatibilidad-resumen span {
-  color: #757b85;
-  font-size: 11px;
-}
-
-.compatibilidad-resumen strong {
-  color: #245a81;
-  font-size: 18px;
-  font-weight: 800;
-}
-
-/* ============================================
-   PROPUESTA DOCUMENTAL
-============================================ */
-
-.propuestas-grid {
-  display: grid;
-  grid-template-columns:
-    repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.propuesta-bloque {
-  min-width: 0;
-  padding: 17px;
-  border: 1px solid #e0e5eb;
-  border-radius: 10px;
-  background: #fafbfc;
-}
-
-.propuesta-bloque p {
-  margin: 8px 0;
-  color: #48525d;
-  font-size: 13px;
-  line-height: 1.65;
-}
-
-.propuesta-acciones {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin-top: 18px;
-}
-
-.propuesta-acciones .nota {
-  margin: 0;
-  font-size: 11px;
-}
-
-/* ============================================
-   FORMULARIOS
-============================================ */
-
-.regla-form {
-  min-width: 0;
-  margin: 24px 0;
-  padding: 20px;
-  border: 1px solid var(--line, #e3e6eb);
-  border-radius: 9px;
-}
-
-.regla-form legend {
-  padding: 0 6px;
-  color: var(--deep, #70273b);
-  font-weight: 750;
-}
-
-.regla-campos {
-  display: grid;
-  grid-template-columns:
-    repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.regla-campos label {
-  display: grid;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.regla-campos input,
-.regla-campos select {
-  width: 100%;
-  min-width: 0;
-  min-height: 44px;
-  padding: 12px;
-  border: 1px solid var(--line, #e3e6eb);
-  border-radius: 8px;
-  background: #fff;
-  color: #282c33;
-  font: inherit;
-  font-weight: 400;
-}
-
-.regla-campos input:focus-visible,
-.regla-campos select:focus-visible,
-.historial summary:focus-visible {
-  outline: 3px solid var(--gold, #c69a4b);
-  outline-offset: 2px;
-}
-
-.regla-campos input:disabled,
-.regla-campos select:disabled {
-  background: #f0f1f3;
-  color: #6b7280;
-}
-
-.subtitulo-responsables {
-  margin: 24px 0 8px;
-  color: #70273b;
-  font-size: 13px;
-}
-
-.responsables {
-  padding-left: 20px;
-  line-height: 1.8;
-  font-size: 13px;
-}
-
-.acciones-formulario {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 20px;
-}
-
-/* ============================================
-   RESULTADO DE SIMULACIÓN
-============================================ */
-
-.resultado-prueba {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 16px;
-  border-left: 4px solid var(--blue, #245a81);
-  background: var(--blue-light, #eef5fa);
-  color: #245a81;
-  font-size: 13px;
-}
-
-/* ============================================
-   HISTORIAL
-============================================ */
-
-.historial {
-  margin: 25px 0;
-  padding: 15px 20px;
-  border: 1px solid #e3e6eb;
-  border-radius: 10px;
-  background: #fff;
-}
-
-.historial summary {
-  min-height: 44px;
-  padding: 12px 0;
-  cursor: pointer;
-  color: #70273b;
-  font-weight: 800;
-}
-
-.historial article {
-  padding: 17px 0;
-  border-top: 1px solid #e3e6eb;
-}
-
-.historial article h3 {
-  color: #245a81;
-  font-size: 14px;
-}
-
-.historial article p {
-  margin: 8px 0;
-  overflow-wrap: anywhere;
-}
-
-.historial article ul {
-  padding-left: 20px;
-  line-height: 1.8;
-}
-
-/* ============================================
-   RESPONSIVO
-============================================ */
-
-@media (max-width: 800px) {
-  .referencia-grid,
-  .propuestas-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 650px) {
-  .referencia-documental,
-  .preparacion-asistida,
-  .compatibilidad-metodo {
-    padding: 15px;
-  }
-
-  .regla-campos {
-    grid-template-columns: 1fr;
-  }
-
-  .regla-form {
-    padding: 14px;
-  }
-
-  .compatibilidad-resumen {
-    gap: 8px;
-  }
-
-  .compatibilidad-resumen > div {
-    padding: 12px 9px;
-  }
-
-  .compatibilidad-resumen span {
-    font-size: 10px;
-  }
-
-  .compatibilidad-resumen strong {
-    font-size: 16px;
-  }
-
-  .seccion-titulo {
-    flex-direction: column;
-  }
-}
+.metodologia-indicador { color: var(--texto-principal, #22374a); }
+header { margin: 1.5rem 0; }
+fieldset, .referencia, .prueba { min-width: 0; border: 1px solid #d7e0e8; border-radius: var(--siip-radius-panel); padding: 1.25rem; margin: 1.5rem 0; }
+legend, h4, summary { font-weight: 650; }
+label { display: grid; gap: .5rem; margin: .75rem 0; font-weight: 600; }
+input, select, textarea { width: 100%; box-sizing: border-box; }
+.campos-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: .5rem 1rem; }
+.operando { border-top: 1px solid #e1e7ed; margin-top: 1rem; padding-top: .25rem; }
+.acciones { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1rem 0; }
+pre, .formula, .resultado { white-space: pre-wrap; overflow-wrap: anywhere; }
+p, small { line-height: 1.6; }
+small { font-weight: 400; }
+.nota, .resultado { background: #f1f5f8; border-radius: 6px; padding: 1rem; }
+.error { color: #8c2436; background: #fff1f2; padding: 1rem; border-radius: 6px; }
+button:disabled { opacity: .65; }
 </style>

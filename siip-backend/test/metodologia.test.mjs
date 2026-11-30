@@ -5,6 +5,7 @@ import { hash, argon2id } from 'argon2';
 import { buildApp } from '../src/app.ts';
 import { envSchema } from '../src/env.ts';
 import { simularPorcentaje } from '../src/modules/indicadores/services/metodologia.service.ts';
+import { simularMetodologiaConfigurable } from '../src/modules/indicadores/services/metodologia-configurable.service.ts';
 import { guardarMetodologiaSchema } from '../src/modules/indicadores/schemas/metodologia.schema.ts';
 
 const regla = { tipo: 'porcentaje_parte_total', numeradorId: '9007199254740993', denominadorId: '2', amarilloDesde: 75, verdeDesde: 90 };
@@ -44,7 +45,7 @@ async function fixture(t) {
     repository: { async findByCorreo() { return account; }, async findById() { return account; } }, sessionStore: new session.MemoryStore(),
     metodologias: { async find(id) { calls.push(['get', id]); return result; },
       async save(id, data, actor) { calls.push(['put', id, data, actor]); return result; },
-      async simulate(id, data) { calls.push(['simulate', id]); return simularPorcentaje(data); } },
+      async simulate(id, data) { calls.push(['simulate', id]); return 'valores' in data ? simularMetodologiaConfigurable(data) : simularPorcentaje(data); } },
   });
   app.log.level = 'silent'; t.after(() => app.close());
   const anonymous = await app.inject('/api/v1/auth/sesion');
@@ -109,4 +110,17 @@ test('el simulador aritmético conserva permisos/CSRF y no llama al repositorio'
     assert.equal((await app.inject({ method: 'POST', url: endpoint, headers, payload: input })).statusCode, 422);
   }
   assert.deepEqual(calls, []);
+});
+
+test('API de metodología acepta cálculo y semáforo separados, y rechaza parámetros corruptos sin 500', async t => {
+  const { app, calls, headers } = await fixture(t);
+  const configurable = { tipo: 'configurable', calculo: { tipo: 'directo', variable: { origen: 'periodica', variableId: '2' } },
+    semaforo: { tipo: 'bandas', sentido: 'descendente', amarillo: '10', verde: '5', incluyeAmarillo: true, incluyeVerde: true } };
+  const save = await app.inject({ method: 'PUT', url, headers, payload: { version: 0, versionVariables: 1, regla: configurable } });
+  assert.equal(save.statusCode, 200); assert.deepEqual(calls.at(-1)[2].regla, configurable);
+  const response = await app.inject({ method: 'POST', url: url + '/simular', headers,
+    payload: { versionVariables: 1, regla: configurable, valores: { variable: '5' } } });
+  assert.equal(response.statusCode, 200); assert.deepEqual(response.json(), { valor: '5', semaforo: 'verde', motivo: null });
+  const invalid = { ...configurable, semaforo: { ...configurable.semaforo, verde: "1; DROP TABLE indicadores" } };
+  assert.equal((await app.inject({ method: 'PUT', url, headers, payload: { version: 0, versionVariables: 1, regla: invalid } })).statusCode, 422);
 });

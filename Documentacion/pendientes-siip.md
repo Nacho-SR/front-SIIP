@@ -1,5 +1,14 @@
 # Preguntas abiertas y decisiones bloqueantes — SIIP
 
+30/11/2026, configuración solicitada por el usuario: implementados selectores
+independientes de cálculo/semáforo, guardado preparado versionado y simulación de
+la misma regla. SQL 010 probado y aplicado con autorización el 30/11/2026 solo en
+SIIP local, localhost:5432/public; esquemas temporales eliminados y cinco versiones
+previas conservadas. No se cargaron configuraciones ni se cambiaron fichas o valores.
+Integración de referencias/historia, acumulación y
+conciliación siguen bloqueando la activación de tipos fuera de la vía compatible.
+Ver [alcance y preparación de prueba aislada](configuracion-calculo-semaforo.md).
+
 **No resolverlas unilateralmente en código.** Se puede avanzar con diseño mínimo sin comprometer las alternativas hasta tener respuestas.
 
 ## Prioridad después del cuestionario recibido

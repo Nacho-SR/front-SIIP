@@ -18,6 +18,7 @@ const { createBandejaRepository } = await loader.import('../../siip-backend/src/
 const { createConsultaRepository } = await loader.import('../../siip-backend/src/modules/consulta/repositories/consulta.repository.ts', import.meta.url);
 const { fichaConsultaSchema } = await loader.import('../../siip-backend/src/modules/consulta/schemas/consulta.schema.ts', import.meta.url);
 const { createIndicatorSchema } = await loader.import('../../siip-backend/src/modules/indicadores/schemas/indicadores.schema.ts', import.meta.url);
+const { simularMetodologiaConfigurable } = await loader.import('../../siip-backend/src/modules/indicadores/services/metodologia-configurable.service.ts', import.meta.url);
 const { fichas: fichasPrueba } = JSON.parse(await readFile(new URL('../../siip-backend/test/fixtures/indicadores-prueba.json', import.meta.url), 'utf8'));
 const fichaAdmin = { id: '1', activo: false, campos: { ...createIndicatorSchema.parse(fichasPrueba[0].campos), consecutivo: '130' },
   creadoEn: '2026-11-24T12:00:00Z', actualizadoEn: '2026-11-24T12:00:00Z' };
@@ -42,7 +43,7 @@ const rows = [
 ];
 const adminReads = ['usuarios', 'dependencias', 'indicadores', 'agrupaciones', 'familias',
   'indicadores/1/variables', 'indicadores/1/metodologia', 'indicadores/1/activacion'];
-let vite, api, router, auth, useAuthStore, CaptureView, ConsultaView, ActivacionIndicadorView, SimuladorCalculo, app, accounts, cookie, sqlCalls, adminCalls;
+let vite, api, router, auth, useAuthStore, CaptureView, ConsultaView, ActivacionIndicadorView, MetodologiaIndicadorView, SimuladorCalculo, app, accounts, cookie, sqlCalls, adminCalls, variablesAdmin, metodologiasAdmin;
 const fichas = [...new Map(rows.map(row => [row.indicadorId, {
   ...Object.fromEntries(Object.keys(fichaConsultaSchema.shape).map(key => [key, ''])),
   id: row.indicadorId, activo: row.activo, clave: row.clave, nombre: row.nombre,
@@ -64,6 +65,7 @@ before(async () => {
   ({ default: ConsultaView } = await vite.ssrLoadModule('/src/modules/consulta/ConsultaView.vue'));
   ({ default: ActivacionIndicadorView } = await vite.ssrLoadModule('/src/modules/admin/ActivacionIndicadorView.vue'));
   ({ default: SimuladorCalculo } = await vite.ssrLoadModule('/src/modules/admin/components/SimuladorCalculo.vue'));
+  ({ default: MetodologiaIndicadorView } = await vite.ssrLoadModule('/src/modules/admin/MetodologiaIndicadorView.vue'));
   for (const route of router.getRoutes()) if (route.components) route.components.default = { render: () => null };
 });
 after(async () => { await vite?.close(); await loader.unregister(); });
@@ -95,6 +97,8 @@ beforeEach(async t => {
     return { rows: rows.filter(row => row.dependenciaId === params[0]) };
   } };
   const read = (name, data) => async () => { adminCalls.push(name); return data; };
+  variablesAdmin = { indicadorId: '1', version: 0, variables: [] };
+  metodologiasAdmin = { indicadorId: '1', version: 0, metodologias: [] };
   app = await buildApp(envSchema.parse({ FRONTEND_ORIGIN: origin, SESSION_SECRET: 'synthetic-flow-secret-with-more-than-32-characters' }), {
     repository: { async findByCorreo(correo) { return accounts.find(a => a.correo === correo) ?? null; },
       async findById(id) { return accounts.find(a => a.id === id) ?? null; } },
@@ -104,8 +108,18 @@ beforeEach(async t => {
     users: { listUsers: read('usuarios', []), listDependencies: read('dependencias', dependencies) },
     indicators: { list: read('indicadores', []), find: read('ficha', fichaAdmin) },
     classifications: { listAgrupaciones: read('agrupaciones', []), listFamilias: read('familias', []) },
-    variables: { find: read('variables', { indicadorId: '1', version: 0, variables: [] }) },
-    metodologias: { find: read('metodologia', { indicadorId: '1', version: 0, metodologias: [] }) },
+    variables: { find: read('variables', variablesAdmin) },
+    metodologias: { find: read('metodologia', metodologiasAdmin),
+      async simulate(id, data) { adminCalls.push('simular-metodologia'); return simularMetodologiaConfigurable(data); },
+      async save(id, data, actor) {
+        adminCalls.push('guardar-metodologia');
+        const version = metodologiasAdmin.version + 1;
+        Object.assign(metodologiasAdmin, { version, metodologias: [{ id: '100', version, regla: data.regla,
+          contexto: { versionVariables: data.versionVariables, frecuencia: 'Mensual', unidadResultado: '%', sentido: 'Ascendente', acumulacion: 'No acumulable', variables: variablesAdmin.variables,
+            ficha: { clave: fichaAdmin.campos.clave, algoritmo: fichaAdmin.campos.algoritmo, semaforizacion: fichaAdmin.campos.semaforizacion } },
+          creadoPor: actor, creadoEn: '2026-11-30T12:00:00Z' }] });
+        return metodologiasAdmin;
+      } },
     activaciones: { find: read('activacion', { indicadorId: '1', activo: false, metodologiaId: null, versionMetodologia: 0,
       frecuencia: 'Mensual', minimoInicio: '2026-12-01', puedeActivar: false, pendientes: ['Sin configurar'], historial: [] }) },
   });
@@ -139,6 +153,21 @@ async function render(preparar, view = CaptureView) {
   return { html: await renderToString(component), state };
 }
 const denied = error => error.response?.status === 403 && error.response.data.codigo === 'NO_PERMITIDO';
+
+test('configuración → API conserva cálculo y semáforo independientes al simular, guardar y recargar', async () => {
+  await login('4'); await router.replace('/administrador/indicadores/1/metodologia');
+  variablesAdmin.variables = ['1', '2'].map((id, i) => ({ id, codigo: i ? 'D' : 'N', descripcion: 'Conteo', unidadMedida: 'reportes', tipoDato: 'entero', dependenciaId: null, dependenciaNombre: null, dependenciaActiva: null }));
+  const { state } = await render(undefined, MetodologiaIndicadorView); await state.cargar();
+  state.tipoCalculo = 'cociente'; state.prepararOperandos();
+  state.origenes.numerador = { origen: 'periodica', variableId: '1' }; state.origenes.denominador = { origen: 'periodica', variableId: '2' };
+  state.factor = '1000'; state.tipoSemaforo = 'porcentaje_meta'; state.meta = '400'; state.amarillo = '70'; state.verde = '90';
+  state.pruebas.numerador = '3'; state.pruebas.denominador = '8'; await state.simular();
+  assert.equal(state.error, ''); assert.deepEqual(state.resultado, { valor: '375', semaforo: 'verde', motivo: null });
+  await state.guardar(); assert.equal(state.error, ''); assert.match(state.mensaje, /Versión 1 guardada/);
+  await state.cargar(); assert.equal(state.tipoCalculo, 'cociente'); assert.equal(state.factor, '1000');
+  assert.equal(state.tipoSemaforo, 'porcentaje_meta'); assert.equal(state.meta, '400'); assert.equal(state.hayCambios, false);
+  assert.equal(sqlCalls.length, 0);
+});
 
 test('simulador → cliente HTTP → API calcula con sesión/CSRF sin llamar a datos o administración', async () => {
   await login('4');

@@ -38,6 +38,30 @@ Este repositorio corresponde al **Sistema Integrado de Indicadores de Planeació
 
 ## Integración visual en develop — 09/11/2026
 
+- Revisión visual 30/11/2026 con Taste solicitada por el usuario: controles y
+  estados comunes en `siip-frontend/src/style.css`, conservando identidad,
+  rutas y permisos. Espaciado, contraste, foco, campos bloqueados y tablas
+  adaptados; filtro de Dependencias corregido a Todos/Activos/Inactivos y estado
+  vacío de Seguimiento fuera de la tabla. Ver `Documentacion/sistema-visual.md`.
+  Capturas con Chrome y cuatro perfiles sintéticos, sin PostgreSQL ni escrituras
+  reales. El gate no obtuvo PASS: OPEN 13 por criterios de landing comercial,
+  con cinco excepciones documentadas en `../QA-visual-siip-2026-11-30/`.
+
+- Ampliación posterior 30/11/2026 solicitada por el usuario: el formulario fijo
+  cede a cálculo y semáforo independientes que se configuran, prueban y guardan
+  juntos. Siete cálculos, bandas con dos sentidos, porcentaje de meta, tendencia
+  y comparación anterior. SQL 010 aplicado con autorización expresa el 30/11/2026
+  solo en SIIP local, localhost:5432/public: dos pruebas reales aisladas aprobadas,
+  esquemas eliminados, cinco versiones conservadas; 67 indicadores, 10 variables,
+  una activación y 97 eventos de auditoría sin cambios. No se cargaron reglas ni
+  activaron indicadores; no asumir autorización de otras escrituras/entornos.
+  Amplía la tabla 007. Leer `Documentacion/configuracion-calculo-semaforo.md`.
+  La API valida fuentes propias, decimales, operadores y snapshots; no ejecuta
+  fórmulas textuales. Otros tipos pueden prepararse pero no activarse sin su
+  integración operativa; referencias/historia nunca se vuelven captura manual.
+  Secuencias mixtas sin color y pendientes, sin gris inferido. Sin modificación de
+  fichas/valores ni autorización automática de indicadores o migraciones.
+
 - 30/11/2026: Editar indicador habilita el PATCH existente para fichas inactivas;
   activas se consultan en solo lectura. La propia clave base puede conservarse,
   no ocupar otra. Las clasificaciones proceden de la API; errores preservan el

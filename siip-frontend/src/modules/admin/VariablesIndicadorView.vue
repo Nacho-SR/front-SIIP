@@ -1129,9 +1129,9 @@ onMounted(() => {
 .preparacion-asistida,
 .configuracion-operativa {
   margin: 22px 0;
-  padding: 22px;
+  padding: 24px;
   border: 1px solid var(--line, #e3e6eb);
-  border-radius: 13px;
+  border-radius: var(--siip-radius-panel);
   background: #fff;
 }
 
@@ -1139,7 +1139,7 @@ onMounted(() => {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 18px;
+  gap: 16px;
   margin-bottom: 20px;
 }
 
@@ -1159,7 +1159,7 @@ onMounted(() => {
 
 .etiqueta {
   color: #245a81;
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.1em;
 }
@@ -1171,7 +1171,7 @@ onMounted(() => {
   border-radius: 20px;
   background: #f3f7fa;
   color: #245a81;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 800;
 }
 
@@ -1193,14 +1193,14 @@ onMounted(() => {
 
 .referencia-lateral {
   display: grid;
-  gap: 14px;
+  gap: 12px;
 }
 
 .referencia-bloque {
   min-width: 0;
-  padding: 17px;
+  padding: 16px;
   border: 1px solid #e8e5e3;
-  border-radius: 10px;
+  border-radius: var(--siip-radius-panel);
   background: #fff;
 }
 
@@ -1208,7 +1208,7 @@ onMounted(() => {
   display: block;
   margin-bottom: 11px;
   color: #70273b;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 800;
 }
 
@@ -1238,7 +1238,7 @@ onMounted(() => {
   display: inline-block;
   margin-top: 9px;
   color: #8d6332;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 /* ============================================
@@ -1258,9 +1258,9 @@ onMounted(() => {
 
 .propuesta-card {
   min-width: 0;
-  padding: 17px;
+  padding: 16px;
   border: 1px solid #e0e5eb;
-  border-radius: 10px;
+  border-radius: var(--siip-radius-panel);
   background: #fafbfc;
 
   transition:
@@ -1278,7 +1278,7 @@ onMounted(() => {
 .propuesta-opcion {
   display: grid;
   grid-template-columns: 18px 1fr;
-  gap: 9px 12px;
+  gap: 8px 12px;
   align-items: start;
   cursor: pointer;
 }
@@ -1299,7 +1299,7 @@ onMounted(() => {
 .propuesta-descripcion {
   grid-column: 2;
   color: #586471;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
@@ -1314,23 +1314,15 @@ onMounted(() => {
 
 .propuesta-configuracion label {
   display: grid;
-  gap: 7px;
+  gap: 8px;
   color: #343b45;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
 }
 
 .propuesta-configuracion input,
 .propuesta-configuracion select {
   width: 100%;
-  min-width: 0;
-  padding: 11px 12px;
-  border: 1px solid #ccd7e1;
-  border-radius: 8px;
-  background: #fff;
-  color: #343b45;
-  font: inherit;
-  font-weight: 400;
 }
 
 .preparacion-acciones {
@@ -1343,7 +1335,7 @@ onMounted(() => {
 
 .preparacion-acciones .nota {
   margin: 0;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 /* ============================================
@@ -1360,17 +1352,17 @@ onMounted(() => {
 
 .resumen-item {
   display: grid;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
-  padding: 15px;
+  padding: 16px;
   border: 1px solid #e6ebef;
   border-radius: 10px;
   background: #f5f7fa;
 }
 
 .resumen-item span {
-  color: #757b85;
-  font-size: 11px;
+  color: var(--siip-muted);
+  font-size: 13px;
 }
 
 .resumen-item strong {
@@ -1385,14 +1377,14 @@ onMounted(() => {
 
 .variable-fila {
   margin: 0;
-  padding: 20px;
+  padding: 16px;
   min-width: 0;
   border: 1px solid var(--line, #e3e6eb);
   border-radius: 9px;
 }
 
 .variable-fila legend {
-  padding: 0 6px;
+  padding: 0 4px;
   color: var(--deep, #70273b);
   font-weight: 750;
 }
@@ -1416,28 +1408,6 @@ onMounted(() => {
 .variable-campos select,
 .variable-campos textarea {
   width: 100%;
-  min-width: 0;
-  padding: 12px;
-  border: 1px solid var(--line, #e3e6eb);
-  border-radius: 8px;
-  background: #fff;
-  color: #282c33;
-  font: inherit;
-  font-weight: 400;
-}
-
-.variable-campos input:focus-visible,
-.variable-campos select:focus-visible,
-.variable-campos textarea:focus-visible,
-.propuesta-configuracion input:focus-visible,
-.propuesta-configuracion select:focus-visible {
-  outline: 3px solid var(--gold, #c69a4b);
-  outline-offset: 2px;
-}
-
-.variable-campos input[readonly],
-.variable-campos textarea[readonly] {
-  background: #faf9f7;
 }
 
 .variable-campos .campo-bloqueado {
@@ -1445,11 +1415,7 @@ onMounted(() => {
 }
 
 .variable-campos select:disabled {
-  background: #f0f1f3;
-  border-color: #d5d8dd;
-  color: #6b7280;
   opacity: 1;
-  cursor: not-allowed;
 }
 
 .variable-fila > button {
@@ -1466,7 +1432,7 @@ onMounted(() => {
 
 .guardar-acciones .nota {
   margin: 0;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 /* ============================================
@@ -1487,7 +1453,7 @@ onMounted(() => {
   .referencia-documental,
   .preparacion-asistida,
   .configuracion-operativa {
-    padding: 15px;
+    padding: 16px;
   }
 
   .variable-campos {
@@ -1495,7 +1461,7 @@ onMounted(() => {
   }
 
   .variable-fila {
-    padding: 14px;
+    padding: 12px;
   }
 
   .resumen-variables {
@@ -1503,11 +1469,11 @@ onMounted(() => {
   }
 
   .resumen-item {
-    padding: 12px 9px;
+    padding: 12px 8px;
   }
 
   .resumen-item span {
-    font-size: 10px;
+    font-size: 13px;
   }
 
   .resumen-item strong {

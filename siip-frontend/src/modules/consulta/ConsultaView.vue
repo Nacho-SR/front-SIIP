@@ -649,18 +649,12 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
 .filters label:has(input:disabled) {
   color: #6b7280;
 }
-.filters select:disabled,
-.filters input:disabled {
-  background: #f3f4f6;
-  color: #6b7280;
-  cursor: not-allowed;
-}
 .consulta {
   --wine: #70273b;
   --deep: #431c2a;
   --gold: #c69a4b;
-  --line: #e8e4dd;
-  --muted: #777d85;
+  --line: var(--siip-line);
+  --muted: var(--siip-muted);
 
   max-width: 1540px;
   margin: 0 auto;
@@ -677,14 +671,14 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 20px;
+  gap: 16px;
   margin-bottom: 22px;
 }
 
 .eyebrow {
   display: block;
-  color: #a17738;
-  font-size: 10px;
+  color: var(--siip-gold-ink);
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: .12em;
 }
@@ -706,7 +700,7 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
   display: grid;
   justify-items: center;
   min-width: 135px;
-  padding: 15px 20px;
+  padding: 16px 16px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: white;
@@ -719,7 +713,7 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
 
 .total-general span {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
 }
 
 /* ====================================== */
@@ -738,7 +732,7 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
 
   padding: 16px;
   border: 1px solid var(--line);
@@ -752,7 +746,7 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
 
 .resumen-item > span:last-child {
   color: #62636a;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .dot {
@@ -797,10 +791,10 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
 /* ====================================== */
 
 .filters-panel {
-  padding: 18px;
+  padding: var(--siip-panel-padding);
   margin-bottom: 15px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--siip-radius-panel);
   background: white;
 }
 
@@ -813,63 +807,17 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
 
 .filters label {
   display: grid;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
   color: #48444a;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 750;
 }
 
 .filters input,
 .filters select {
   width: 100%;
-  min-width: 0;
   height: 42px;
-  padding: 9px 11px;
-
-  border: 1px solid #dddcd7;
-  border-radius: 8px;
-
-  background: white;
-  color: #282c33;
-
-  font-size: 12px;
-  outline: none;
-}
-
-.filters input:focus,
-.filters select:focus {
-  border-color: var(--gold);
-  box-shadow: 0 0 0 3px #c69a4b22;
-}
-
-.filters select:disabled {
-  color: #9a9ba0;
-  background: #f5f5f5;
-}
-
-.clear-button,
-.actualizar-button {
-  padding: 11px 15px;
-  border: 1px solid var(--wine);
-  border-radius: 8px;
-
-  background: white;
-  color: var(--wine);
-
-  font-size: 11px;
-  font-weight: 800;
-  cursor: pointer;
-
-  transition:
-    background .2s,
-    transform .2s;
-}
-
-.clear-button:hover,
-.actualizar-button:hover {
-  background: #faf1f4;
-  transform: translateY(-1px);
 }
 
 /* ====================================== */
@@ -886,7 +834,7 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
   margin-bottom: 15px;
 
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .resultados-info strong {
@@ -896,13 +844,13 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
 .periodo-etiqueta {
   display: inline-block;
   margin-left: 10px;
-  padding: 6px 10px;
+  padding: 4px 8px;
 
   border-radius: 7px;
   background: #f4ecee;
 
   color: var(--wine);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 750;
 }
 
@@ -930,8 +878,8 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
   justify-content: space-between;
 
   width: 100%;
-  gap: 15px;
-  padding: 18px 20px;
+  gap: 16px;
+  padding: 16px 16px;
 
   border: 0;
   background: white;
@@ -964,7 +912,7 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
 .grupo-titulo {
   display: flex;
   align-items: center;
-  gap: 13px;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -979,7 +927,7 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
   display: block;
   margin-top: 5px;
 
-  font-size: 11px;
+  font-size: 13px;
   opacity: .8;
 }
 
@@ -998,7 +946,7 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
 }
 
 .grupo-conteo {
-  font-size: 10px;
+  font-size: 13px;
   white-space: nowrap;
   opacity: .8;
 }
@@ -1012,13 +960,13 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
   align-items: center;
   gap: 8px;
 
-  padding: 7px 11px;
+  padding: 8px 12px;
   border-radius: 20px;
 
   background: #f0f1f3;
   color: #606b78;
 
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 800;
   white-space: nowrap;
 }
@@ -1051,18 +999,18 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 9px;
+  gap: 8px;
 
-  padding: 11px 20px;
+  padding: 12px 16px;
 
   border-bottom: 1px solid var(--line);
 
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 800;
 }
 
 .grupo-alerta small {
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -1076,7 +1024,7 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
   border-radius: 50%;
   border: 1px solid currentColor;
 
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 900;
 }
 
@@ -1118,10 +1066,10 @@ table {
 
 th,
 td {
-  padding: 14px 12px;
+  padding: 12px 12px;
   border-bottom: 1px solid #eeeae6;
 
-  font-size: 11px;
+  font-size: 13px;
   vertical-align: middle;
 }
 
@@ -1129,7 +1077,7 @@ th {
   background: #faf9f7;
   color: #67707a;
 
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 800;
 
   text-transform: uppercase;
@@ -1164,6 +1112,7 @@ td.periodo {
 /* ====================================== */
 
 .indicador-enlace {
+  min-height: var(--siip-control-height);
   padding: 0;
   border: 0;
   background: transparent;
@@ -1180,7 +1129,7 @@ td.periodo {
 }
 
 .indicador-enlace:hover {
-  color: #a17738;
+  color: var(--siip-gold-ink);
   text-decoration: underline;
 }
 
@@ -1189,32 +1138,11 @@ td.periodo {
   margin-top: 5px;
 
   color: #929098;
-  font-size: 10px;
+  font-size: 13px;
 }
 
 .ficha-button {
-  padding: 9px 13px;
-
-  border: 1px solid #dfcbd1;
-  border-radius: 8px;
-
-  background: #fbf3f5;
-  color: var(--wine);
-
-  font-size: 11px;
-  font-weight: 800;
   white-space: nowrap;
-
-  cursor: pointer;
-
-  transition:
-    background .2s,
-    transform .2s;
-}
-
-.ficha-button:hover {
-  background: #f4e2e8;
-  transform: translateY(-1px);
 }
 
 /* ====================================== */
@@ -1224,12 +1152,12 @@ td.periodo {
 .indicador-semaforo {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
 
-  padding: 7px 10px;
+  padding: 8px 8px;
   border-radius: 20px;
 
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 800;
   white-space: nowrap;
 }
@@ -1267,9 +1195,9 @@ td.periodo {
 .sin-resultados {
   display: grid;
   justify-items: center;
-  gap: 10px;
+  gap: 8px;
 
-  padding: 38px;
+  padding: 32px;
 
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -1278,7 +1206,7 @@ td.periodo {
   color: var(--muted);
 
   text-align: center;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .sin-resultados strong {
@@ -1296,8 +1224,8 @@ td.periodo {
 /* ====================================== */
 
 .nota-metodologica {
-  margin-top: 24px;
-  padding: 17px 20px;
+  margin: 24px 0;
+  padding: 16px 16px;
 
   border-left: 4px solid var(--wine);
   border-radius: 0 10px 10px 0;
@@ -1307,14 +1235,14 @@ td.periodo {
 
 .nota-metodologica strong {
   color: var(--wine);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .nota-metodologica p {
   margin: 8px 0 0;
 
   color: #6c6a70;
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.8;
 }
 
@@ -1360,11 +1288,11 @@ td.periodo {
   }
 
   .grupo-header {
-    padding: 13px;
+    padding: 12px;
   }
 
   .grupo-alerta {
-    padding: 10px 13px;
+    padding: 8px 12px;
   }
 
   .periodo-etiqueta {

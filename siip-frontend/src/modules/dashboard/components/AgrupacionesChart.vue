@@ -267,13 +267,13 @@ const opcionesDona = computed<EChartsOption>(() => ({
 .charts-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  gap: 18px;
+  gap: 16px;
 }
 
 .chart-panel {
   min-width: 0;
-  padding: 24px;
-  border-radius: 16px;
+  padding: var(--siip-panel-padding);
+  border-radius: var(--siip-radius-panel);
   background: #ffffff;
   border: 1px solid #e8e4dd;
   box-shadow: 0 12px 35px rgba(56, 44, 38, 0.04);
@@ -299,11 +299,11 @@ const opcionesDona = computed<EChartsOption>(() => ({
 }
 
 .chart-tag {
-  padding: 6px 10px;
+  padding: 4px 8px;
   color: #70273b;
   background: #f5eee5;
   border-radius: 7px;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -332,7 +332,7 @@ const opcionesDona = computed<EChartsOption>(() => ({
   text-align: center;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .donut-center strong {
@@ -342,7 +342,7 @@ const opcionesDona = computed<EChartsOption>(() => ({
 }
 
 .donut-center span {
-  font-size: 11px;
+  font-size: 13px;
   color: #777d85;
 }
 
@@ -356,8 +356,8 @@ const opcionesDona = computed<EChartsOption>(() => ({
 .legend-item {
   display: flex;
   align-items: center;
-  gap: 7px;
-  font-size: 11px;
+  gap: 8px;
+  font-size: 13px;
   color: #777d85;
   min-width: 0;
 }
@@ -385,12 +385,12 @@ const opcionesDona = computed<EChartsOption>(() => ({
 
 @media (max-width: 640px) {
   .chart-panel {
-    padding: 16px;
+    padding: var(--siip-panel-padding);
   }
 
   .chart-legend {
     grid-template-columns: 1fr 1fr;
-    gap: 10px;
+    gap: 8px;
   }
 
   .bar-chart {

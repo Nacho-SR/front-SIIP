@@ -146,6 +146,7 @@ watch(
       'menu-movil-abierto': menuMovilAbierto
     }"
   >
+    <a class="skip-link" href="#contenido-principal">Saltar al contenido</a>
     <!-- Fondo para cerrar el menú en móvil -->
     <button
       v-if="menuMovilAbierto"
@@ -315,7 +316,7 @@ watch(
       </header>
 
       <!-- Vistas actuales -->
-      <main class="main-content">
+      <main id="contenido-principal" class="main-content" tabindex="-1">
         <p v-if="logoutError" role="alert" class="mb-4 text-red-600">{{ logoutError }}</p>
         <router-view />
       </main>
@@ -333,8 +334,8 @@ watch(
   --blue-dark: #183e5a;
   --blue-light: #eaf3f9;
 
-  --muted: #777d85;
-  --line: #e8e4dd;
+  --muted: var(--siip-muted);
+  --line: var(--siip-line);
   --sidebar-width: 260px;
 
   display: grid;
@@ -371,7 +372,7 @@ watch(
   min-height: 0;
 
   overflow: hidden;
-  padding: 24px 13px 16px;
+  padding: 24px 12px 16px;
 
   color: white;
 
@@ -395,10 +396,10 @@ watch(
 .sidebar-brand {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
 
   min-height: 55px;
-  padding: 0 9px 20px;
+  padding: 0 8px 16px;
 
   border-bottom: 1px solid #ffffff1c;
 }
@@ -448,7 +449,7 @@ watch(
   margin-top: 4px;
 
   color: #d5bfca;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 /* Contraer menú */
@@ -459,7 +460,7 @@ watch(
   gap: 12px;
 
   width: 100%;
-  padding: 13px 15px;
+  padding: 12px 16px;
   margin-top: 13px;
 
   border: 1px solid rgba(109, 164, 204, .2);
@@ -468,7 +469,7 @@ watch(
   background: rgba(36, 90, 129, .14);
   color: #e4d6dd;
 
-  font-size: 12px;
+  font-size: 13px;
   cursor: pointer;
 
   transition: background .2s;
@@ -480,7 +481,7 @@ watch(
 
 .sidebar-toggle:focus-visible,
 .sidebar-link:focus-visible {
-  outline: 2px solid var(--gold);
+  outline: 2px solid var(--siip-focus);
   outline-offset: 2px;
 }
 
@@ -522,10 +523,10 @@ watch(
 }
 
 .nav-heading {
-  padding: 9px 14px 14px;
+  padding: 8px 12px 12px;
 
   color: #c0a4ae;
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: .15em;
 
@@ -536,7 +537,7 @@ watch(
 
 .sidebar-nav {
   display: grid;
-  gap: 6px;
+  gap: 4px;
 }
 
 .sidebar-link {
@@ -544,10 +545,10 @@ watch(
 
   display: flex;
   align-items: center;
-  gap: 13px;
+  gap: 12px;
 
   min-height: 47px;
-  padding: 11px 13px;
+  padding: 12px 12px;
 
   border-left: 3px solid transparent;
   border-radius: 9px;
@@ -619,10 +620,10 @@ watch(
 .sidebar-footer {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
 
   margin-top: 15px;
-  padding: 18px 11px 4px;
+  padding: 16px 12px 4px;
 
   border-top: 1px solid #ffffff20;
 }
@@ -652,13 +653,13 @@ watch(
 
 .footer-copy strong {
   color: #e4cbd2;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .footer-copy span {
   margin-top: 4px;
   color: #b995a1;
-  font-size: 10px;
+  font-size: 13px;
 }
 
 /* ========================================
@@ -686,11 +687,11 @@ watch(
 }
 
 .menu-contraido .sidebar-toggle {
-  padding: 13px 0;
+  padding: 12px 0;
 }
 
 .menu-contraido .sidebar-link {
-  padding: 11px 0;
+  padding: 12px 0;
 }
 
 .menu-contraido .sidebar-footer {
@@ -720,10 +721,10 @@ watch(
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 18px;
+  gap: 16px;
 
   min-height: 79px;
-  padding: 14px clamp(20px, 3vw, 44px);
+  padding: 12px clamp(16px, 3vw, 48px);
 
   background: white;
   border-bottom: 1px solid var(--line);
@@ -756,7 +757,7 @@ watch(
 .topbar-right {
   display: flex;
   align-items: center;
-  gap: 15px;
+  gap: 16px;
   min-width: 0;
 }
 
@@ -769,7 +770,7 @@ watch(
   margin-bottom: 4px;
 
   color: var(--blue);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 650;
 }
 
@@ -787,7 +788,7 @@ watch(
 
 .user-details strong {
   display: block;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .user-details span {
@@ -795,7 +796,7 @@ watch(
   margin-top: 3px;
 
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
   text-transform: capitalize;
 }
 
@@ -813,7 +814,7 @@ watch(
   color: var(--blue-dark);
   background: var(--blue-light);
 
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 800;
 }
 
@@ -823,24 +824,6 @@ watch(
   display: flex;
   align-items: center;
   gap: 8px;
-
-  padding: 10px 13px;
-
-  border: 1px solid #e6d8c3;
-  border-radius: 9px;
-
-  background: #f3eee6;
-  color: var(--wine);
-
-  font-size: 12px;
-  font-weight: 750;
-  cursor: pointer;
-
-  transition: background .2s;
-}
-
-.logout-button:hover {
-  background: #ede2d6;
 }
 
 /* Contenido de módulos */
@@ -850,7 +833,7 @@ watch(
   min-width: 0;
   width: 100%;
 
-  padding: 32px clamp(18px, 3vw, 44px);
+  padding: 32px clamp(16px, 3vw, 48px);
 }
 
 .mobile-menu-button,
@@ -880,6 +863,7 @@ watch(
     height: 100dvh;
 
     transform: translateX(-100%);
+    visibility: hidden;
     transition: transform .25s ease;
 
     z-index: 60;
@@ -887,6 +871,7 @@ watch(
 
   .menu-movil-abierto .sidebar {
     transform: translateX(0);
+    visibility: visible;
   }
 
   /* En móvil se muestran siempre los nombres */
@@ -905,7 +890,7 @@ watch(
   }
 
   .menu-contraido .sidebar-link {
-    padding: 11px 13px;
+    padding: 12px 12px;
   }
 
   .sidebar-toggle {
@@ -916,8 +901,8 @@ watch(
     display: grid;
     place-items: center;
 
-    width: 32px;
-    height: 32px;
+    width: 44px;
+    height: 44px;
 
     margin-left: auto;
     flex-shrink: 0;
@@ -951,8 +936,8 @@ watch(
     display: grid;
     place-items: center;
 
-    width: 39px;
-    height: 39px;
+    width: 44px;
+    height: 44px;
     flex-shrink: 0;
 
     border: 1px solid #bfd6e5;
@@ -970,7 +955,7 @@ watch(
   }
 
   .main-content {
-    padding: 22px 18px;
+    padding: 24px 16px;
   }
 }
 
@@ -980,16 +965,12 @@ watch(
   }
 
   .topbar {
-    padding: 12px 15px;
+    padding: 12px 16px;
   }
 
   .topbar-left,
   .topbar-right {
-    gap: 9px;
-  }
-
-  .logout-button {
-    padding: 10px;
+    gap: 8px;
   }
 
   .logout-button span:first-child {

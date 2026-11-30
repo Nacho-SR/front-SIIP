@@ -524,13 +524,9 @@ onMounted(() => {
           v-model="filtroEstado"
           aria-label="Filtrar dependencias por estado"
         >
-          <option
-            v-for="dependency in dependencies.filter(d => d.activo)"
-            :key="dependency.id"
-            :value="dependency.id"
-          >
-            {{ dependency.clave }} — {{ dependency.nombre }}
-          </option>
+          <option value="todos">Todas</option>
+          <option value="activos">Activas</option>
+          <option value="inactivos">Inactivas</option>
         </select>
       </div>
 
@@ -553,6 +549,7 @@ onMounted(() => {
         <div
           v-else-if="!dependenciesError"
           class="tabla-scroll tabla-dependencias"
+          tabindex="0" role="region" aria-label="Tabla de dependencias; desplazamiento horizontal disponible"
         >
           <table>
             <caption class="nota">
@@ -823,7 +820,7 @@ onMounted(() => {
 
 .bloque {
   margin-top: 24px;
-  padding: 20px;
+  padding: 16px;
   border: 1px solid #e8e2e4;
   border-radius: 13px;
   background: #fff;
@@ -845,8 +842,8 @@ onMounted(() => {
 .bloque-encabezado p,
 .listado-encabezado p {
   margin: 0;
-  color: #777b83;
-  font-size: 12px;
+  color: var(--siip-muted);
+  font-size: 13px;
   line-height: 1.7;
 }
 
@@ -866,16 +863,16 @@ onMounted(() => {
 
 .contadores > div {
   display: grid;
-  gap: 7px;
-  padding: 14px;
+  gap: 8px;
+  padding: 12px;
   border: 1px solid #e6ebef;
   border-radius: 10px;
   background: #f5f7fa;
 }
 
 .contadores span {
-  color: #757b85;
-  font-size: 11px;
+  color: var(--siip-muted);
+  font-size: 13px;
 }
 
 .contadores strong {
@@ -894,20 +891,6 @@ onMounted(() => {
 .filtros input,
 .filtros select {
   width: 100%;
-  min-width: 0;
-  padding: 11px 13px;
-  border: 1px solid #dedee3;
-  border-radius: 9px;
-  background: #fff;
-  color: #34383f;
-  font: inherit;
-  font-size: 12px;
-}
-
-.filtros input:focus,
-.filtros select:focus {
-  outline: 2px solid #245a81;
-  outline-offset: 1px;
 }
 
 .acciones-iconos {
@@ -922,13 +905,6 @@ onMounted(() => {
   place-items: center;
   width: 36px;
   height: 36px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 9px;
-  cursor: pointer;
-  transition:
-    transform .2s ease,
-    background .2s ease;
 }
 
 .accion-icono svg {
@@ -936,36 +912,8 @@ onMounted(() => {
   height: 17px;
 }
 
-.accion-icono.editar {
-  color: var(--dep-blue);
-  background: #eef5fa;
-  border-color: #d9e9f3;
-}
-
-.accion-icono.desactivar {
-  color: #962c43;
-  background: #fff0f2;
-  border-color: #f5dce1;
-}
-
-.accion-icono.reactivar {
-  color: var(--dep-green);
-  background: #eaf7f0;
-  border-color: #d3eadc;
-}
-
-.accion-icono:hover:not(:disabled) {
-  transform: translateY(-2px);
-}
-
-.accion-icono:focus-visible {
-  outline: 2px solid #c69a4b;
-  outline-offset: 2px;
-}
-
 .accion-icono:disabled {
   opacity: .5;
-  cursor: not-allowed;
 }
 
 .enlace-usuario {
@@ -973,7 +921,7 @@ onMounted(() => {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 15px;
-  font-size: 12px;
+  font-size: 13px;
   color: #686e78;
 }
 
@@ -989,10 +937,6 @@ onMounted(() => {
 
 .cerrar-mensaje {
   margin-left: auto;
-  border: 0;
-  background: transparent;
-  font-size: 20px;
-  cursor: pointer;
 }
 
 @media (max-width: 600px) {
@@ -1006,11 +950,11 @@ onMounted(() => {
   }
 
   .contadores {
-    gap: 7px;
+    gap: 8px;
   }
 
   .contadores > div {
-    padding: 10px;
+    padding: 8px;
   }
 }
 </style>

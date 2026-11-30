@@ -1,11 +1,11 @@
 import { Decimal } from 'decimal.js';
-import { simulacionMetodologiaSchema } from '../schemas/metodologia.schema.js';
-import type { SimulacionMetodologia } from '../schemas/metodologia.schema.js';
+import { simulacionPorcentajeSchema } from '../schemas/metodologia.schema.js';
+import type { SimulacionPorcentaje } from '../schemas/metodologia.schema.js';
 import { calcularCociente } from '../../evaluacion/services/calculo.service.js';
 const ExactDecimal = Decimal.clone({ precision: 40, rounding: Decimal.ROUND_HALF_UP });
 
-export function simularPorcentaje(input: SimulacionMetodologia) {
-  const data = simulacionMetodologiaSchema.parse(input);
+export function simularPorcentaje(input: SimulacionPorcentaje) {
+  const data = simulacionPorcentajeSchema.parse(input);
   const calculo = calcularCociente({ numerador: String(data.numerador), denominador: String(data.denominador), factor: '100' });
   if (calculo.valor === null) return { ...calculo, semaforo: null };
   // Compara productos exactos: el redondeo de presentación no cambia el color.

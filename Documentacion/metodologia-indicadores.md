@@ -1,5 +1,15 @@
 # Preparación de cálculo y semáforo — 10/11/2026
 
+Actualización posterior del 30/11/2026: el usuario solicita que los selectores
+configuren la metodología persistente. Se sustituye el formulario fijo por cálculo
+y semáforo independientes, guardables como preparación y probables en el mismo
+simulador. Hay siete cálculos y cuatro familias de semáforo (bandas con dos sentidos).
+SQL 010 probado y aplicado con autorización el 30/11/2026 únicamente en SIIP local,
+localhost:5432/public, sin configurar ni activar indicadores; conserva versiones y vía
+compatible de parte/total. Otras operaciones, historia y referencias no habilitan
+activación por seleccionar sus tipos. [Contrato y límites vigentes](configuracion-calculo-semaforo.md).
+Las secciones siguientes conservan el avance histórico.
+
 Actualización 30/11/2026, alcance elegido por el usuario: **Explorar tipos de
 cálculo** permite seleccionar y simular cociente/tasa, variación, complemento y
 crecimiento real. Usa valores manuales de prueba y el módulo decimal del backend;

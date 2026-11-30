@@ -595,6 +595,24 @@ test('Dependencias gestiona sus errores y ofrece crear usuario solo después de 
   assert.ok(requests.every(request => request.url === '/administracion/dependencias'));
 });
 
+test('el selector de estado de dependencias ofrece los valores que usa el filtro', async () => {
+  const { state, html } = await renderComponent(AdminDependenciasView, form => {
+    form.dependencies = [
+      { id: '7', clave: 'PLAN', nombre: 'Planeación', activo: true },
+      { id: '8', clave: 'OBRA', nombre: 'Obras', activo: false },
+    ];
+    form.loadingDependencies = false;
+  });
+  const selector = html.match(/<select[^>]*aria-label="Filtrar dependencias por estado"[\s\S]*?<\/select>/)?.[0];
+  assert.ok(selector);
+  assert.deepEqual([...selector.matchAll(/<option value="([^"]+)"/g)].map(m => m[1]), ['todos', 'activos', 'inactivos']);
+  assert.equal(state.dependenciasFiltradas.length, 2);
+  state.filtroEstado = 'activos';
+  assert.deepEqual(state.dependenciasFiltradas.map(d => d.id), ['7']);
+  state.filtroEstado = 'inactivos';
+  assert.deepEqual(state.dependenciasFiltradas.map(d => d.id), ['8']);
+});
+
 test('Indicadores carga su catálogo sin consultar usuarios ni dependencias', async () => {
   const { state } = await renderComponent(AdminIndicadoresView);
   responses.push({ data: [] });
@@ -653,7 +671,7 @@ test('un conflicto conserva cambios sin fingir éxito; la carga fallida no permi
 
 const reglaMetodologia = { tipo: 'porcentaje_parte_total', numeradorId: '9007199254740993', denominadorId: '2', amarilloDesde: 75, verdeDesde: 90 };
 const fichaMetodologia = { id: '1', activo: false, campos: { clave: 'SIIP.05.F35.004', nombre: 'Luminarias', unidad: '%', sentido: 'Ascendente', condicionAcumulacion: 'No acumulable', frecuencia: 'Mensual', algoritmo: 'N/D × 100', semaforizacion: '75/90' } };
-const varsMetodologia = { version: 1, variables: [entrada, { ...entrada, id: '2', codigo: 'D' }] };
+const varsMetodologia = { indicadorId: '1', version: 1, variables: [entrada, { ...entrada, id: '2', codigo: 'D' }] };
 const configMetodologia = { indicadorId: '1', version: 1, metodologias: [{ id: '8', version: 1, regla: reglaMetodologia,
   contexto: { versionVariables: 1, frecuencia: 'Mensual', variables: varsMetodologia.variables, ficha: { clave: fichaMetodologia.campos.clave, algoritmo: fichaMetodologia.campos.algoritmo, semaforizacion: fichaMetodologia.campos.semaforizacion } }, creadoEn: '2026-11-10T12:00:00Z', creadoPor: '1' }] };
 async function metodologiaForm() {
@@ -669,7 +687,7 @@ function cargarMetodologia() {
 test('metodología carga la versión guardada y la simulación usa la API sin persistir capturas', async () => {
   const form = await metodologiaForm(); cargarMetodologia(); await form.cargar();
   assert.equal(form.hayCambios, false); assert.equal(form.bloqueado, false);
-  form.numerador = 90; form.denominador = 100;
+  form.pruebas.numerador = '90'; form.pruebas.denominador = '100';
   responses.push({ data: { valor: '90.0000', semaforo: 'verde', motivo: null } });
   await form.simular();
   assert.equal(requests.at(-1).url, '/administracion/indicadores/1/metodologia/simular');
@@ -678,12 +696,12 @@ test('metodología carga la versión guardada y la simulación usa la API sin pe
 });
 test('metodología conserva parámetros en conflicto y solo confirma guardado después de la API', async () => {
   const form = await metodologiaForm(); cargarMetodologia(); await form.cargar();
-  form.verdeDesde = 95;
+  form.verde = '95';
   responses.push({ status: 409, data: { detail: 'Otra persona guardó una metodología.' } });
   await form.guardar();
-  assert.equal(form.verdeDesde, 95); assert.equal(form.configuracion.version, 1); assert.equal(form.mensaje, '');
+  assert.equal(form.verde, '95'); assert.equal(form.configuracion.version, 1); assert.equal(form.mensaje, '');
   assert.equal(form.hayCambios, true);
-  const next = { ...configMetodologia, version: 2, metodologias: [{ ...configMetodologia.metodologias[0], id: '9', version: 2, regla: { ...reglaMetodologia, verdeDesde: 95 } }, ...configMetodologia.metodologias] };
+  const next = { ...configMetodologia, version: 2, metodologias: [{ ...configMetodologia.metodologias[0], id: '9', version: 2, regla: JSON.parse(JSON.stringify(form.regla)) }, ...configMetodologia.metodologias] };
   responses.push({ data: next }); await form.guardar();
   assert.match(form.mensaje, /Versión 2 guardada/); assert.match(form.mensaje, /inactivo/);
   assert.equal(form.configuracion.metodologias.length, 2); assert.equal(form.hayCambios, false);
@@ -694,7 +712,7 @@ test('una recarga fallida impide guardar o simular con contexto viejo', async ()
   responses.push({ data: fichaMetodologia }, { data: varsMetodologia }, { status: 503, data: { detail: 'Falta SQL 007.' } });
   await form.cargar(); assert.equal(form.bloqueado, true);
   const count = requests.length;
-  form.verdeDesde = 95; form.numerador = 90; form.denominador = 100;
+  form.verde = '95'; form.pruebas.numerador = '90'; form.pruebas.denominador = '100';
   await form.guardar(); await form.simular(); assert.equal(requests.length, count);
 });
 test('la ruta de metodología conserva la exclusividad de Administrador', async () => {
@@ -704,6 +722,39 @@ test('la ruta de metodología conserva la exclusividad de Administrador', async 
     await router.replace('/administrador/indicadores/1/metodologia');
     assert.notEqual(router.currentRoute.value.name, 'AdministradorMetodologiaIndicador');
   }
+});
+
+test('cambiar cálculo y semáforo modifica la configuración que se simula y se guarda', async () => {
+  const form = await metodologiaForm(); cargarMetodologia(); await form.cargar();
+  form.tipoCalculo = 'variacion'; form.prepararOperandos();
+  form.origenes.actual = { origen: 'periodica', variableId: entrada.id };
+  form.origenes.anterior = { origen: 'historica', variableId: entrada.id, periodo: 'mismo_periodo_anio_anterior' };
+  form.tipoSemaforo = 'bandas_descendentes'; form.amarillo = '10'; form.verde = '5';
+  form.pruebas.actual = '120'; form.pruebas.anterior = '100';
+  assert.equal(form.reglaValida, true); assert.equal(form.necesitaIntegracion, true);
+  responses.push({ data: { valor: '20', semaforo: 'rojo', motivo: null } }); await form.simular();
+  const simulated = JSON.parse(requests.at(-1).data);
+  assert.equal(simulated.regla.calculo.tipo, 'variacion'); assert.equal(simulated.regla.calculo.numerador, undefined);
+  assert.equal(simulated.regla.calculo.anterior.periodo, 'mismo_periodo_anio_anterior');
+  assert.equal(simulated.regla.semaforo.sentido, 'descendente');
+  const next = { ...configMetodologia, version: 2, metodologias: [{ ...configMetodologia.metodologias[0], version: 2, regla: simulated.regla }] };
+  responses.push({ data: next }); await form.guardar();
+  assert.deepEqual(JSON.parse(requests.at(-1).data).regla, simulated.regla);
+  assert.equal(form.tipoCalculo, 'variacion'); assert.equal(form.tipoSemaforo, 'bandas_descendentes');
+  assert.equal(form.hayCambios, false);
+});
+
+test('los selectores ofrecen siete cálculos y cinco variantes de semáforo sin una regla porcentual fija', async () => {
+  const form = await metodologiaForm(); cargarMetodologia(); await form.cargar();
+  const { html } = await renderComponent(MetodologiaIndicadorView, state => {
+    state.indicador = form.indicador; state.variables = form.variables; state.versionVariables = 1;
+    state.cargaCompleta = true; state.cargando = false; state.aplicar(form.configuracion);
+    state.tipoCalculo = 'directo'; state.prepararOperandos(); state.origenes.variable = { origen: 'periodica', variableId: entrada.id };
+    state.tipoSemaforo = 'porcentaje_meta'; state.meta = '1200';
+  });
+  assert.match(html, /Valor directo/); assert.match(html, /Suma de entradas/); assert.match(html, /Crecimiento real/);
+  assert.match(html, /Bandas: valores bajos favorables/); assert.match(html, /Tendencia consecutiva o meta/);
+  assert.match(html, /Meta en la misma unidad/); assert.doesNotMatch(html, /Regla de porcentaje|Explorar tipos de cálculo/);
 });
 
 const preparacionActivacion = { indicadorId: '1', activo: false, metodologiaId: '8', versionMetodologia: 1,

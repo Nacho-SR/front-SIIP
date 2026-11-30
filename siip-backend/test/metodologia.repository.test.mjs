@@ -14,7 +14,9 @@ function fixture({ activo = false, variables = entries, previous = [], versionVa
     if (sql.includes('FROM metodologias_indicador')) return { rows: versions.map(v => ({ ...v, creadoEn: new Date(v.creadoEn) })) };
     if (sql.includes('FROM variables_indicador')) return { rows: variables };
     if (sql.includes('FROM dependencias')) return { rows: dependencyActive ? [{ id: '7' }] : [] };
-    if (sql.includes('INSERT INTO metodologias_indicador')) versions.unshift({ id: '9007199254740993', version: params[1], regla: { tipo: params[2], numeradorId: params[3], denominadorId: params[4], amarilloDesde: params[5], verdeDesde: params[6] }, contexto: JSON.parse(params[7]), creadoPor: params[8], creadoEn: new Date().toISOString() });
+    if (sql.includes('INSERT INTO metodologias_indicador')) versions.unshift(sql.includes('configuracion')
+      ? { id: '9007199254740993', version: params[1], regla: JSON.parse(params[2]), contexto: JSON.parse(params[3]), creadoPor: params[4], creadoEn: new Date().toISOString() }
+      : { id: '9007199254740993', version: params[1], regla: { tipo: params[2], numeradorId: params[3], denominadorId: params[4], amarilloDesde: params[5], verdeDesde: params[6] }, contexto: JSON.parse(params[7]), creadoPor: params[8], creadoEn: new Date().toISOString() });
     if (sql.includes('INSERT INTO auditoria') && auditFailure) throw new Error('Auditoría fallida');
     return { rows: [] };
   }, release() { released = true; } };
@@ -64,4 +66,33 @@ test('la simulación valida pertenencia y versión de variables y no escribe', a
   assert.equal((await f.repo.simulate('1', { versionVariables: 1, regla, numerador: 90, denominador: 100 })).semaforo, 'verde');
   assert.equal(f.calls.some(c => /INSERT|UPDATE|BEGIN/.test(c.sql)), false);
   await assert.rejects(f.repo.simulate('1', { versionVariables: 0, regla, numerador: 90, denominador: 100 }), { codigo: 'VARIABLES_DESACTUALIZADAS' });
+});
+
+const configurable = { tipo: 'configurable', calculo: { tipo: 'variacion', actual: { origen: 'periodica', variableId: '1' },
+  anterior: { origen: 'historica', variableId: '1', periodo: 'mismo_periodo_anio_anterior' }, factor: '100' },
+  semaforo: { tipo: 'bandas', sentido: 'ascendente', amarillo: '0', verde: '3', incluyeAmarillo: true, incluyeVerde: true } };
+test('calculo/semáforo configurables se versionan y auditan sin alterar versiones heredadas', async () => {
+  const previous = [{ id: '10', version: 1, regla, contexto, creadoPor: '5', creadoEn: new Date().toISOString() }];
+  const f = fixture({ previous });
+  const data = { ...input, version: 1, regla: configurable };
+  const saved = await f.repo.save('1', data, '5');
+  assert.deepEqual(saved.metodologias[0].regla, configurable); assert.deepEqual(saved.metodologias[1].regla, regla);
+  const insert = f.calls.find(c => c.sql.includes('INSERT INTO metodologias_indicador'));
+  assert.match(insert.sql, /\$3::jsonb/); assert.equal(insert.params[2], JSON.stringify(configurable));
+  assert.equal((await f.repo.save('1', { ...data, version: 2 }, '5')).version, 2);
+  const g = fixture({ auditFailure: true });
+  await assert.rejects(g.repo.save('1', { ...input, regla: configurable }, '5'), /Auditoría fallida/);
+  assert.equal(g.calls.at(-1).sql, 'ROLLBACK');
+});
+test('configurables bloquean activo, ID ajeno, origen repetido y responsables inactivos', async () => {
+  for (const [options, changes, codigo] of [
+    [{ activo: true }, {}, 'INDICADOR_ACTIVO'],
+    [{}, { anterior: { origen: 'historica', variableId: '99', periodo: 'periodo_anterior' } }, 'VARIABLE_AJENA'],
+    [{}, { anterior: { origen: 'periodica', variableId: '1' } }, 'OPERANDO_REPETIDO'],
+    [{ variables: entries.map(v => ({ ...v, dependenciaActiva: false })) }, {}, 'DEPENDENCIA_NO_DISPONIBLE'],
+  ]) {
+    const f = fixture(options);
+    await assert.rejects(f.repo.save('1', { ...input, regla: { ...configurable, calculo: { ...configurable.calculo, ...changes } } }, '5'), { codigo });
+    assert.equal(f.calls.some(c => c.sql.includes('INSERT INTO')), false);
+  }
 });

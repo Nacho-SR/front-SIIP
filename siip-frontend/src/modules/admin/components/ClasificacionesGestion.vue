@@ -681,6 +681,7 @@ onMounted(() => {
     <div
       v-else-if="!errorCarga"
       class="tabla-scroll"
+      tabindex="0" role="region" aria-label="Tabla de clasificaciones; desplazamiento horizontal disponible"
     >
       <table>
         <thead>
@@ -1051,17 +1052,17 @@ onMounted(() => {
 
 .clas-resumen > div {
   display: grid;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
-  padding: 14px;
+  padding: 12px;
   border: 1px solid #e6ebef;
   border-radius: 10px;
   background: #f5f7fa;
 }
 
 .clas-resumen span {
-  color: #757b85;
-  font-size: 11px;
+  color: var(--siip-muted);
+  font-size: 13px;
 }
 
 .clas-resumen strong {
@@ -1077,24 +1078,12 @@ onMounted(() => {
 .clas-filtros {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
   margin: 20px 0;
 }
 
 .clas-filtros input {
-  flex: 1;
-  min-width: 200px;
-}
-
-.clas-filtros input,
-.clas-filtros select {
-  padding: 10px 12px;
-  border: 1px solid #d7dfe5;
-  border-radius: 9px;
-  background: #fff;
-  color: #34383f;
-  font: inherit;
-  font-size: 12px;
+  flex: 1 1 260px;
 }
 
 /* ============================================
@@ -1112,14 +1101,6 @@ onMounted(() => {
   place-items: center;
   width: 36px;
   height: 36px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 9px;
-  cursor: pointer;
-
-  transition:
-    transform 0.2s ease,
-    box-shadow 0.2s ease;
 }
 
 .clas-icono svg {
@@ -1127,34 +1108,8 @@ onMounted(() => {
   height: 17px;
 }
 
-.clas-icono.editar {
-  background: #eef5fa;
-  color: #245a81;
-}
-
-.clas-icono.desactivar {
-  background: #fff0f2;
-  color: #962c43;
-}
-
-.clas-icono.reactivar {
-  background: #eaf7f0;
-  color: #24624c;
-}
-
-.clas-icono:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 8%);
-}
-
 .clas-icono:disabled {
   opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.clas-icono:focus-visible {
-  outline: 2px solid #c69a4b;
-  outline-offset: 2px;
 }
 
 /* ============================================
@@ -1163,15 +1118,15 @@ onMounted(() => {
 
 @media (max-width: 600px) {
   .clas-resumen {
-    gap: 7px;
+    gap: 8px;
   }
 
   .clas-resumen > div {
-    padding: 10px 9px;
+    padding: 8px 8px;
   }
 
   .clas-resumen span {
-    font-size: 10px;
+    font-size: 13px;
   }
 
   .clas-resumen strong {

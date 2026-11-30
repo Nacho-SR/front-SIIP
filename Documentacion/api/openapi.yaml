@@ -343,7 +343,7 @@ paths:
         - "Administracion"
       "x-roles":
         - "administrador"
-      "x-estado-contrato": "Implementado; SQL 007 aplicado con autorización solo en SIIP local"
+      "x-estado-contrato": "Implementado; SQL 010 probado y aplicado con autorización el 30/11/2026 solo en SIIP local localhost:5432/public, sin configurar o activar indicadores"
       "operationId": "consultarMetodologiasIndicador"
       "summary": "Consultar versiones preparadas de cálculo y semáforo"
       "parameters":
@@ -383,7 +383,7 @@ paths:
         - "Administracion"
       "x-roles":
         - "administrador"
-      "x-estado-contrato": "Implementado; SQL 007 aplicado con autorización solo en SIIP local"
+      "x-estado-contrato": "Implementado; SQL 010 probado y aplicado con autorización el 30/11/2026 solo en SIIP local localhost:5432/public, sin configurar o activar indicadores"
       "operationId": "guardarMetodologiaIndicador"
       "summary": "Guardar metodología de un indicador inactivo"
       "parameters":
@@ -423,7 +423,7 @@ paths:
           "$ref": "#/components/responses/Conflicto"
         "413":
           "$ref": "#/components/responses/CargaExcesiva"
-      "description": "Porcentaje parte/total ascendente no acumulable, con dos conteos de la misma unidad y operandos distintos del indicador. Umbrales entre 0 y 100; amarillo menor que verde. Versión de metodología y de variables obligatorias al guardar. Versiones anteriores conservadas; guardado y auditoría atómicos. Sin cambios no crea versión. Vigencia pendiente de activación. Simulación sin escrituras: N y D enteros no negativos, N <= D, máximo 9007199254740991. N=D=0 da sin dato y sin color. Presentación con cuatro decimales; semáforo antes del redondeo."
+      "description": "Guarda cálculo y semáforo independientes, versionados y auditados, solo en indicadores inactivos. Conserva el contrato legado de parte/total. Configurable admite siete tipos de cálculo y cuatro familias de semáforo. Orígenes: variable propia periódica, antecedente o referencia requerida; no guarda valores. Referencias e historia sin resolver bloquean activación. Validación estricta, sin fórmulas ejecutables, IDs propios, responsables activos, versiones y snapshot de ficha/variables. Hasta 32768 bytes."
       "requestBody":
         "required": true
         "content":
@@ -476,7 +476,7 @@ paths:
           "$ref": "#/components/responses/Conflicto"
         "413":
           "$ref": "#/components/responses/CargaExcesiva"
-      "description": "Porcentaje parte/total ascendente no acumulable, con dos conteos de la misma unidad y operandos distintos del indicador. Umbrales entre 0 y 100; amarillo menor que verde. Versión de metodología y de variables obligatorias al guardar. Versiones anteriores conservadas; guardado y auditoría atómicos. Sin cambios no crea versión. Vigencia pendiente de activación. Simulación sin escrituras: N y D enteros no negativos, N <= D, máximo 9007199254740991. N=D=0 da sin dato y sin color. Presentación con cuatro decimales; semáforo antes del redondeo."
+      "description": "Simula cálculo y semáforo seleccionados con valores decimales de prueba por papel de operando y hasta tres resultados anteriores hipotéticos contiguos; no consulta ni escribe valores de captura, referencias o publicaciones. Valor sin color para causas matemáticas, historia insuficiente o secuencia pendiente; nunca gris inferido. El cuerpo legado conserva conteos seguros y presentación de cuatro decimales; configurable conserva la precisión decimal de cálculo. Hasta 32768 bytes."
       "requestBody":
         "required": true
         "content":
@@ -2515,6 +2515,425 @@ components:
         maximum: 100
         default: 20
   schemas:
+    DecimalMetodologia:
+      type: string
+      maxLength: 34
+      pattern: ^-?(?:0|[1-9]\d*)(?:\.\d+)?$
+    OrigenOperando:
+      oneOf:
+        - type: object
+          properties:
+            origen:
+              type: string
+              const: periodica
+            variableId:
+              type: string
+              maxLength: 19
+              pattern: ^[1-9]\d*$
+          required:
+            - origen
+            - variableId
+          additionalProperties: false
+        - type: object
+          properties:
+            origen:
+              type: string
+              const: historica
+            variableId:
+              type: string
+              maxLength: 19
+              pattern: ^[1-9]\d*$
+            periodo:
+              type: string
+              enum:
+                - periodo_anterior
+                - mismo_periodo_anio_anterior
+          required:
+            - origen
+            - variableId
+            - periodo
+          additionalProperties: false
+        - type: object
+          properties:
+            origen:
+              type: string
+              const: referencia
+            clave:
+              type: string
+              minLength: 1
+              maxLength: 100
+          required:
+            - origen
+            - clave
+          additionalProperties: false
+    CalculoConfigurable:
+      oneOf:
+        - type: object
+          properties:
+            tipo:
+              type: string
+              const: porcentaje_parte_total
+            numerador:
+              $ref: "#/components/schemas/OrigenOperando"
+            denominador:
+              $ref: "#/components/schemas/OrigenOperando"
+          required:
+            - tipo
+            - numerador
+            - denominador
+          additionalProperties: false
+        - type: object
+          properties:
+            tipo:
+              type: string
+              const: cociente
+            numerador:
+              $ref: "#/components/schemas/OrigenOperando"
+            denominador:
+              $ref: "#/components/schemas/OrigenOperando"
+            factor:
+              $ref: "#/components/schemas/DecimalMetodologia"
+          required:
+            - tipo
+            - numerador
+            - denominador
+            - factor
+          additionalProperties: false
+        - type: object
+          properties:
+            tipo:
+              type: string
+              const: variacion
+            actual:
+              $ref: "#/components/schemas/OrigenOperando"
+            anterior:
+              $ref: "#/components/schemas/OrigenOperando"
+            factor:
+              $ref: "#/components/schemas/DecimalMetodologia"
+          required:
+            - tipo
+            - actual
+            - anterior
+            - factor
+          additionalProperties: false
+        - type: object
+          properties:
+            tipo:
+              type: string
+              const: complemento
+            base:
+              $ref: "#/components/schemas/OrigenOperando"
+            parte:
+              $ref: "#/components/schemas/OrigenOperando"
+            factor:
+              $ref: "#/components/schemas/DecimalMetodologia"
+          required:
+            - tipo
+            - base
+            - parte
+            - factor
+          additionalProperties: false
+        - type: object
+          properties:
+            tipo:
+              type: string
+              const: crecimiento_real
+            actual:
+              $ref: "#/components/schemas/OrigenOperando"
+            anterior:
+              $ref: "#/components/schemas/OrigenOperando"
+            inflacion:
+              $ref: "#/components/schemas/OrigenOperando"
+          required:
+            - tipo
+            - actual
+            - anterior
+            - inflacion
+          additionalProperties: false
+        - type: object
+          properties:
+            tipo:
+              type: string
+              const: directo
+            variable:
+              $ref: "#/components/schemas/OrigenOperando"
+          required:
+            - tipo
+            - variable
+          additionalProperties: false
+        - type: object
+          properties:
+            tipo:
+              type: string
+              const: suma
+            sumandos:
+              minItems: 2
+              maxItems: 50
+              type: array
+              items:
+                $ref: "#/components/schemas/OrigenOperando"
+          required:
+            - tipo
+            - sumandos
+          additionalProperties: false
+    SemaforoConfigurable:
+      oneOf:
+        - type: object
+          properties:
+            tipo:
+              type: string
+              const: bandas
+            sentido:
+              type: string
+              enum:
+                - ascendente
+                - descendente
+            amarillo:
+              $ref: "#/components/schemas/DecimalMetodologia"
+            verde:
+              $ref: "#/components/schemas/DecimalMetodologia"
+            incluyeAmarillo:
+              type: boolean
+            incluyeVerde:
+              type: boolean
+          required:
+            - tipo
+            - sentido
+            - amarillo
+            - verde
+            - incluyeAmarillo
+            - incluyeVerde
+          additionalProperties: false
+        - type: object
+          properties:
+            tipo:
+              type: string
+              const: porcentaje_meta
+            meta:
+              $ref: "#/components/schemas/DecimalMetodologia"
+            amarillo:
+              $ref: "#/components/schemas/DecimalMetodologia"
+            verde:
+              $ref: "#/components/schemas/DecimalMetodologia"
+            incluyeAmarillo:
+              type: boolean
+            incluyeVerde:
+              type: boolean
+          required:
+            - tipo
+            - meta
+            - amarillo
+            - verde
+            - incluyeAmarillo
+            - incluyeVerde
+          additionalProperties: false
+        - type: object
+          properties:
+            tipo:
+              type: string
+              const: tendencia_meta
+            meta:
+              anyOf:
+                - $ref: "#/components/schemas/DecimalMetodologia"
+                - type: "null"
+            incrementosVerde:
+              type: number
+              const: 2
+            noIncrementosAmarillo:
+              type: number
+              const: 2
+            noIncrementosRojo:
+              type: number
+              const: 3
+            secuenciasMixtas:
+              type: string
+              const: pendiente
+          required:
+            - tipo
+            - meta
+            - incrementosVerde
+            - noIncrementosAmarillo
+            - noIncrementosRojo
+            - secuenciasMixtas
+          additionalProperties: false
+        - type: object
+          properties:
+            tipo:
+              type: string
+              const: comparacion_anterior
+            incrementoMaximoAmarillo:
+              $ref: "#/components/schemas/DecimalMetodologia"
+            ceroEsVerde:
+              type: boolean
+              const: true
+          required:
+            - tipo
+            - incrementoMaximoAmarillo
+            - ceroEsVerde
+          additionalProperties: false
+      description: "Umbrales ordenados por sentido y operadores inclusivos explícitos.
+        Porcentaje de meta: meta positiva y límites entre 0 y 100. Tendencia/meta: 2
+        incrementos, 2 no incrementos amarillo, 3 rojo; secuencias mixtas
+        pendientes. No habilita integración histórica."
+    ReglaConfigurable:
+      type: object
+      properties:
+        tipo:
+          type: string
+          const: configurable
+        calculo:
+          $ref: "#/components/schemas/CalculoConfigurable"
+        semaforo:
+          $ref: "#/components/schemas/SemaforoConfigurable"
+      required:
+        - tipo
+        - calculo
+        - semaforo
+      additionalProperties: false
+    ReglaMetodologia:
+      anyOf:
+        - $ref: "#/components/schemas/ReglaPorcentaje"
+        - $ref: "#/components/schemas/ReglaConfigurable"
+    SimulacionPorcentaje:
+      type: object
+      properties:
+        versionVariables:
+          type: integer
+          minimum: 0
+          maximum: 2147483646
+        regla:
+          $ref: "#/components/schemas/ReglaPorcentaje"
+        numerador:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        denominador:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+      required:
+        - versionVariables
+        - regla
+        - numerador
+        - denominador
+      additionalProperties: false
+    SimulacionConfigurable:
+      type: object
+      properties:
+        versionVariables:
+          type: integer
+          minimum: 0
+          maximum: 2147483646
+        regla:
+          $ref: "#/components/schemas/ReglaConfigurable"
+        valores:
+          type: object
+          propertyNames:
+            type: string
+            pattern: ^[A-Za-z][A-Za-z0-9_]{0,39}$
+          additionalProperties:
+            $ref: "#/components/schemas/DecimalMetodologia"
+        historial:
+          default: []
+          maxItems: 3
+          type: array
+          items:
+            $ref: "#/components/schemas/DecimalMetodologia"
+      required:
+        - versionVariables
+        - regla
+        - valores
+      additionalProperties: false
+    ContextoMetodologia:
+      type: object
+      properties:
+        versionVariables:
+          type: integer
+          minimum: 0
+          maximum: 2147483646
+        frecuencia:
+          type: string
+          enum:
+            - Mensual
+            - Trimestral
+            - Semestral
+            - Anual
+        unidadResultado:
+          type: string
+        sentido:
+          type: string
+        acumulacion:
+          type: string
+        variables:
+          maxItems: 50
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                maxLength: 19
+                pattern: ^[1-9]\d*$
+              codigo:
+                type: string
+                pattern: ^[A-Z][A-Z0-9_]{0,39}$
+              descripcion:
+                type: string
+                minLength: 1
+                maxLength: 2000
+              unidadMedida:
+                type: string
+                minLength: 1
+                maxLength: 200
+              tipoDato:
+                type: string
+                enum:
+                  - entero
+                  - decimal
+              dependenciaId:
+                anyOf:
+                  - type: string
+                    maxLength: 19
+                    pattern: ^[1-9]\d*$
+                  - type: "null"
+              dependenciaNombre:
+                type:
+                  - string
+                  - "null"
+              dependenciaActiva:
+                type:
+                  - boolean
+                  - "null"
+            required:
+              - id
+              - codigo
+              - descripcion
+              - unidadMedida
+              - tipoDato
+              - dependenciaId
+              - dependenciaNombre
+              - dependenciaActiva
+            additionalProperties: false
+        ficha:
+          type: object
+          properties:
+            clave:
+              type: string
+            algoritmo:
+              type: string
+            semaforizacion:
+              type: string
+          required:
+            - clave
+            - algoritmo
+            - semaforizacion
+      required:
+        - versionVariables
+        - frecuencia
+        - unidadResultado
+        - sentido
+        - acumulacion
+        - variables
     DecimalSimulacion:
       type: string
       maxLength: 34
@@ -3061,199 +3480,132 @@ components:
         - creadoEn
         - actualizadoEn
       additionalProperties: false
-    "ReglaPorcentaje":
-      "type": "object"
-      "properties":
-        "tipo":
-          "type": "string"
-          "const": "porcentaje_parte_total"
-        "numeradorId":
-          "type": "string"
-          "maxLength": 19
-          "pattern": "^[1-9]\\d*$"
-        "denominadorId":
-          "type": "string"
-          "maxLength": 19
-          "pattern": "^[1-9]\\d*$"
-        "amarilloDesde":
-          "type": "number"
-          "minimum": 0
-          "maximum": 100
-        "verdeDesde":
-          "type": "number"
-          "minimum": 0
-          "maximum": 100
-      "required":
-        - "tipo"
-        - "numeradorId"
-        - "denominadorId"
-        - "amarilloDesde"
-        - "verdeDesde"
-      "additionalProperties": false
-    "GuardarMetodologia":
-      "type": "object"
-      "properties":
-        "version":
-          "type": "integer"
-          "minimum": 0
-          "maximum": 2147483646
-        "versionVariables":
-          "type": "integer"
-          "minimum": 0
-          "maximum": 2147483646
-        "regla":
-          "$ref": "#/components/schemas/ReglaPorcentaje"
-      "required":
-        - "version"
-        - "versionVariables"
-        - "regla"
-      "additionalProperties": false
-    "SimulacionMetodologia":
-      "type": "object"
-      "properties":
-        "versionVariables":
-          "type": "integer"
-          "minimum": 0
-          "maximum": 2147483646
-        "regla":
-          "$ref": "#/components/schemas/ReglaPorcentaje"
-        "numerador":
-          "type": "integer"
-          "minimum": 0
-          "maximum": 9007199254740991
-        "denominador":
-          "type": "integer"
-          "minimum": 0
-          "maximum": 9007199254740991
-      "required":
-        - "versionVariables"
-        - "regla"
-        - "numerador"
-        - "denominador"
-      "additionalProperties": false
-    "ConfiguracionMetodologias":
-      "type": "object"
-      "properties":
-        "indicadorId":
-          "type": "string"
-          "maxLength": 19
-          "pattern": "^[1-9]\\d*$"
-        "version":
-          "type": "integer"
-          "minimum": 0
-          "maximum": 2147483646
-        "metodologias":
-          "type": "array"
-          "items":
-            "type": "object"
-            "properties":
-              "id":
-                "type": "string"
-                "maxLength": 19
-                "pattern": "^[1-9]\\d*$"
-              "version":
-                "type": "integer"
-                "exclusiveMinimum": 0
-                "maximum": 9007199254740991
-              "regla":
-                "$ref": "#/components/schemas/ReglaPorcentaje"
-              "contexto":
-                "type": "object"
-                "properties":
-                  "versionVariables":
-                    "type": "integer"
-                    "minimum": 0
-                    "maximum": 2147483646
-                  "frecuencia":
-                    "type": "string"
-                    "enum":
-                      - "Mensual"
-                      - "Trimestral"
-                      - "Semestral"
-                      - "Anual"
-                  "unidadResultado":
-                    "type": "string"
-                    "const": "%"
-                  "sentido":
-                    "type": "string"
-                    "const": "Ascendente"
-                  "acumulacion":
-                    "type": "string"
-                    "const": "No acumulable"
-                  "variables":
-                    "$ref": "#/components/schemas/ConfiguracionVariables/properties/variables"
-                    "minItems": 2
-                    "maxItems": 2
-                  "ficha":
-                    "type": "object"
-                    "properties":
-                      "clave":
-                        "type": "string"
-                      "algoritmo":
-                        "type": "string"
-                      "semaforizacion":
-                        "type": "string"
-                    "required":
-                      - "clave"
-                      - "algoritmo"
-                      - "semaforizacion"
-                    "additionalProperties": false
-                "required":
-                  - "versionVariables"
-                  - "frecuencia"
-                  - "unidadResultado"
-                  - "sentido"
-                  - "acumulacion"
-                  - "variables"
-                "additionalProperties": false
-              "creadoPor":
-                "type": "string"
-                "maxLength": 19
-                "pattern": "^[1-9]\\d*$"
-              "creadoEn":
-                "type": "string"
-            "required":
-              - "id"
-              - "version"
-              - "regla"
-              - "contexto"
-              - "creadoPor"
-              - "creadoEn"
-            "additionalProperties": false
-      "required":
-        - "indicadorId"
-        - "version"
-        - "metodologias"
-      "additionalProperties": false
-    "ResultadoSimulacionMetodologia":
-      "type": "object"
-      "properties":
-        "valor":
-          "type":
-            - "string"
+    ReglaPorcentaje:
+      type: object
+      properties:
+        tipo:
+          type: string
+          const: porcentaje_parte_total
+        numeradorId:
+          type: string
+          maxLength: 19
+          pattern: ^[1-9]\d*$
+        denominadorId:
+          type: string
+          maxLength: 19
+          pattern: ^[1-9]\d*$
+        amarilloDesde:
+          type: number
+          minimum: 0
+          maximum: 100
+        verdeDesde:
+          type: number
+          minimum: 0
+          maximum: 100
+      required:
+        - tipo
+        - numeradorId
+        - denominadorId
+        - amarilloDesde
+        - verdeDesde
+      additionalProperties: false
+    GuardarMetodologia:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 0
+          maximum: 2147483646
+        versionVariables:
+          type: integer
+          minimum: 0
+          maximum: 2147483646
+        regla:
+          $ref: "#/components/schemas/ReglaMetodologia"
+      required:
+        - version
+        - versionVariables
+        - regla
+      additionalProperties: false
+    SimulacionMetodologia:
+      anyOf:
+        - $ref: "#/components/schemas/SimulacionPorcentaje"
+        - $ref: "#/components/schemas/SimulacionConfigurable"
+    ConfiguracionMetodologias:
+      type: object
+      properties:
+        indicadorId:
+          type: string
+          maxLength: 19
+          pattern: ^[1-9]\d*$
+        version:
+          type: integer
+          minimum: 0
+          maximum: 2147483646
+        metodologias:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                maxLength: 19
+                pattern: ^[1-9]\d*$
+              version:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 9007199254740991
+              regla:
+                $ref: "#/components/schemas/ReglaMetodologia"
+              contexto:
+                $ref: "#/components/schemas/ContextoMetodologia"
+              creadoPor:
+                type: string
+                maxLength: 19
+                pattern: ^[1-9]\d*$
+              creadoEn:
+                type: string
+            required:
+              - id
+              - version
+              - regla
+              - contexto
+              - creadoPor
+              - creadoEn
+      required:
+        - indicadorId
+        - version
+        - metodologias
+    ResultadoSimulacionMetodologia:
+      type: object
+      properties:
+        valor:
+          type:
+            - string
             - "null"
-        "semaforo":
-          "anyOf":
-            -
-              "type": "string"
-              "enum":
-                - "verde"
-                - "amarillo"
-                - "rojo"
-            -
-              "type": "null"
-        "motivo":
-          "anyOf":
-            -
-              "type": "string"
-              "const": "DENOMINADOR_CERO"
-            -
-              "type": "null"
-      "required":
-        - "valor"
-        - "semaforo"
-        - "motivo"
-      "additionalProperties": false
+        semaforo:
+          anyOf:
+            - type: string
+              enum:
+                - verde
+                - amarillo
+                - rojo
+            - type: "null"
+        motivo:
+          anyOf:
+            - type: string
+              enum:
+                - DENOMINADOR_CERO
+                - BASE_CERO
+                - AJUSTE_INFLACION_CERO
+                - HISTORIAL_INSUFICIENTE
+                - REGLA_PENDIENTE
+                - META_NO_DEFINIDA
+            - type: "null"
+      required:
+        - valor
+        - semaforo
+        - motivo
     "ActivarIndicador":
       "type": "object"
       "properties":

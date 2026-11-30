@@ -233,7 +233,7 @@ const handleLogin = async () => {
   --blue-dark: #183e5a;
   --blue-light: #eaf3f9;
   --ink: #272b32;
-  --muted: #777d85;
+  --muted: var(--siip-muted);
 
   min-height: 100vh;
   min-height: 100dvh;
@@ -253,11 +253,11 @@ const handleLogin = async () => {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 50px;
+  gap: 48px;
   min-height: 100vh;
   min-height: 100dvh;
   overflow: hidden;
-  padding: clamp(35px, 6vw, 90px);
+  padding: clamp(32px, 6vw, 96px);
   color: white;
 
   background:
@@ -317,7 +317,7 @@ const handleLogin = async () => {
 .hero-brand {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
 }
 
 .hero-seal {
@@ -357,7 +357,7 @@ const handleLogin = async () => {
   display: block;
   margin-top: 3px;
   color: #e5c6ce;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 /* Mensaje principal */
@@ -369,7 +369,7 @@ const handleLogin = async () => {
 
 .hero-eyebrow {
   color: #edcb89;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: .16em;
 }
@@ -427,15 +427,15 @@ const handleLogin = async () => {
 
 .hero-features {
   display: grid;
-  gap: 13px;
+  gap: 12px;
 }
 
 .hero-features > div {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
   color: #ead5dc;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .feature-dot {
@@ -457,7 +457,7 @@ const handleLogin = async () => {
   flex-wrap: wrap;
   gap: 12px;
   color: #debfc8;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 /* ========================================
@@ -468,7 +468,7 @@ const handleLogin = async () => {
   position: relative;
   display: grid;
   place-items: center;
-  padding: 35px;
+  padding: 32px;
 
   background:
     radial-gradient(
@@ -489,7 +489,7 @@ const handleLogin = async () => {
 
 .form-eyebrow {
   color: var(--blue);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: .15em;
 }
@@ -513,79 +513,47 @@ const handleLogin = async () => {
 
 .login-form {
   display: grid;
-  gap: 20px;
+  gap: 16px;
 }
 
 .form-group {
   display: grid;
-  gap: 9px;
+  gap: 8px;
 }
 
 .form-group label {
   color: #47434a;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 750;
 }
 
 .form-group input {
   width: 100%;
-  min-width: 0;
   height: 49px;
-  padding: 0 15px;
-
-  border: 1px solid #dddcd7;
-  border-radius: 10px;
-  outline: none;
-
-  background: white;
-  color: var(--ink);
-  font-size: 13px;
-
-  transition:
-    border-color .2s,
-    box-shadow .2s;
-}
-
-.form-group input:focus {
-  border-color: var(--blue);
-  box-shadow: 0 0 0 3px rgba(36, 90, 129, .14);
 }
 
 .password-wrapper {
   position: relative;
 }
-
-.password-wrapper input {
-  padding-right: 90px;
-}
+.password-wrapper input { padding-right: 100px; }
 
 .password-toggle {
   position: absolute;
-  top: 50%;
-  right: 12px;
-  transform: translateY(-50%);
-
-  border: 0;
-  background: transparent;
-  color: var(--blue);
-
-  font-size: 11px;
-  font-weight: 800;
-  cursor: pointer;
+  top: 2px;
+  right: 4px;
 }
 
 .password-toggle:hover {
-  color: var(--blue-dark);
   text-decoration: underline;
 }
 
 .form-error {
   margin: 0;
   color: #ad3d50;
-  font-size: 12px;
+  font-size: 13px;
 }
 
-/* Botón principal azul */
+/* Acción principal */
 
 .login-button {
   display: flex;
@@ -593,59 +561,14 @@ const handleLogin = async () => {
   justify-content: space-between;
 
   width: 100%;
-  min-height: 52px;
-  padding: 0 19px;
-
-  border: 1px solid var(--blue);
-  border-radius: 10px;
-
-  background:
-    linear-gradient(
-      110deg,
-      var(--blue),
-      var(--blue-dark)
-    );
-
-  color: #fff;
-  font-size: 13px;
-  font-weight: 800;
-  cursor: pointer;
-
-  box-shadow:
-    0 9px 22px rgba(36, 90, 129, .18);
-
-  transition:
-    background .2s,
-    box-shadow .2s,
-    transform .2s;
 }
 
 .login-button > span {
   color: #fff;
 }
 
-.login-button:hover:not(:disabled) {
-  background:
-    linear-gradient(
-      110deg,
-      #316f9a,
-      var(--blue)
-    );
-
-  box-shadow:
-    0 12px 28px rgba(36, 90, 129, .28);
-
-  transform: translateY(-2px);
-}
-
-.login-button:focus-visible {
-  outline: 3px solid var(--gold);
-  outline-offset: 3px;
-}
-
 .login-button:disabled {
   opacity: .65;
-  cursor: wait;
 }
 
 .button-arrow {
@@ -660,7 +583,7 @@ const handleLogin = async () => {
 .demo-note {
   margin: 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.7;
 }
 
@@ -687,7 +610,7 @@ const handleLogin = async () => {
 .login-bottom p {
   margin-top: 18px;
   color: var(--wine);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 800;
 }
 
@@ -707,8 +630,8 @@ const handleLogin = async () => {
 
   .login-hero {
     min-height: 350px;
-    padding: 35px;
-    gap: 36px;
+    padding: 32px;
+    gap: 32px;
   }
 
   .hero-content h1 {
@@ -721,7 +644,7 @@ const handleLogin = async () => {
   }
 
   .login-form-area {
-    padding: 55px 24px;
+    padding: 48px 24px;
   }
 
   .login-bottom {
@@ -732,7 +655,7 @@ const handleLogin = async () => {
 @media (max-width: 480px) {
   .login-hero {
     min-height: 290px;
-    padding: 25px;
+    padding: 24px;
   }
 
   .hero-content h1 {
@@ -745,7 +668,7 @@ const handleLogin = async () => {
   }
 
   .hero-footer {
-    font-size: 10px;
+    font-size: 13px;
   }
 
   .login-intro h2 {
@@ -773,7 +696,7 @@ const handleLogin = async () => {
 
 .forgot-password-link {
   color: #245a81;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 750;
   text-decoration: none;
   transition: color 0.2s ease;
@@ -785,7 +708,7 @@ const handleLogin = async () => {
 }
 
 .forgot-password-link:focus-visible {
-  outline: 2px solid #c69a4b;
+  outline: 2px solid var(--siip-focus);
   outline-offset: 4px;
   border-radius: 3px;
 }
