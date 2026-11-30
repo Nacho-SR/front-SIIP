@@ -1,5 +1,18 @@
 # Alta persistente de indicadores — 09/11/2026
 
+Actualización 30/11/2026: corregida la pantalla enlazada desde **Editar indicador**.
+Las fichas inactivas permiten editar y guardar mediante el PATCH existente; las
+activas permanecen en solo lectura en esta pantalla. Se carga la ficha junto con
+las clasificaciones vigentes, se conserva su consecutivo y se permite conservar
+la propia clave del catálogo original. No se admite ocupar otra clave reservada.
+Un conflicto conserva el formulario; una carga incompleta bloquea guardar.
+Los datos históricos de clasificación se muestran aunque ya no estén disponibles,
+pero para guardar se exige la relación activa que valida el servidor.
+Cambiar textos documentales no cambia variables ya registradas ni configura una
+metodología; su coherencia debe revisarse antes de activar. No hubo escrituras
+reales ni SQL en esta corrección. Verificación automatizada con datos sintéticos;
+revisión visual pendiente por falta de acceso del navegador al servidor local.
+
 Actualización DEC-046, 20/11/2026: el usuario solicita la carga técnica de las 63
 fichas originales en PostgreSQL, conservándolas inactivas. Sustituye para esta carga
 la exclusión del catálogo base descrita en el alcance inicial; no añade importación
@@ -28,7 +41,9 @@ Este alcance autoriza preparar su implementación; no aprueba el resto del model
   de carga bloquea guardar y permite reintentar sin perder los demás campos de la ficha.
   La consulta en modo lectura conserva la clasificación que devuelve la ficha.
 - Cada alta queda `activo=false`. No crea capturas, variables operativas, asignaciones, resultados, periodos exigibles ni publicaciones.
-- Consulta de ficha en modo lectura. Edición, activación y cambio de metodología siguen pendientes de sus contratos y vigencias.
+- El alcance original era consulta de ficha en modo lectura. La actualización del
+  30/11 habilita edición de inactivas; activación y metodología se describen en sus
+  documentos propios, sin habilitar edición de metodología activa.
 
 ## API
 
@@ -37,8 +52,10 @@ Este alcance autoriza preparar su implementación; no aprueba el resto del model
 | POST | `/administracion/indicadores` | 201 y ficha confirmada. Cookie, Origin autorizado y CSRF obligatorios. |
 | GET | `/administracion/indicadores` | Array de fichas nuevas persistidas, ordenado por consecutivo descendente, sin paginación. |
 | GET | `/administracion/indicadores/{id}` | Ficha por ID interno; 404 si no existe. |
+| PATCH | `/administracion/indicadores/{id}` | Ficha documental actualizada y auditada. Mismos campos que el alta, sin consecutivo; conserva ID/estado. Backend protege los campos críticos de activos; esta UI los muestra completamente en solo lectura. |
 
-Las tres requieren sesión vigente de Administrador y responden `Cache-Control: no-store`.
+Todas requieren sesión vigente de Administrador y responden `Cache-Control: no-store`.
+Las escrituras exigen Origin autorizado y CSRF.
 422 por datos inválidos, relación familia/agrupación o clave incoherentes; 409 por clave
 duplicada/reservada; 503 si faltan configuración o tablas. No hay éxito simulado ni
 respaldo automático en localStorage cuando la API falla.

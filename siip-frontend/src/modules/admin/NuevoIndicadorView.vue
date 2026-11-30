@@ -4,6 +4,7 @@ import axios from 'axios';
 import {
   computed,
   onMounted,
+  onUnmounted,
   reactive,
   ref,
   watch
@@ -16,10 +17,13 @@ import {
 
 import catalogo from '../consulta/data/indicadores-siip.json';
 import api from '../../core/api';
+import { useAuthStore } from '../../store/auth.store';
 
 import {
   guardarIndicador,
-  obtenerIndicadorAdmin
+  obtenerIndicadorAdmin,
+  actualizarIndicador,
+  type IndicadorAdmin
 } from './data/admin.store';
 
 type Seccion =
@@ -54,6 +58,9 @@ interface GrupoCampos {
 
 const router = useRouter();
 const route = useRoute();
+const auth = useAuthStore();
+const ficha = ref<IndicadorAdmin | null>(null);
+const cargaCompleta = ref(false);
 
 const seccionActiva = ref<Seccion>('identificacion');
 const error = ref('');
@@ -76,6 +83,11 @@ const idEdicion = computed(() =>
     ? route.query.ver
     : undefined
 );
+const contexto = computed(() => `${idEdicion.value ?? ''}:${auth.user?.id}:${auth.user?.rol}`);
+const edicionDisponible = computed(() => !!idEdicion.value && cargaCompleta.value
+  && ficha.value?.id === idEdicion.value && !ficha.value.activo);
+const bloqueado = computed(() => !auth.isAdmin || guardando.value || cargandoFicha.value
+  || (!!idEdicion.value && !edicionDisponible.value));
 
 // ======================================================
 // OPCIONES DEL CATÁLOGO EXISTENTE
@@ -434,13 +446,15 @@ const familiasDisponibles = computed(() => {
     .map(etiqueta).sort((a, b) => a.localeCompare(b, 'es'));
 });
 watch(() => formulario.agrupacion, () => {
-  if (!idEdicion.value && !familiasDisponibles.value.includes(formulario.familia ?? '')) formulario.familia = '';
+  if ((!idEdicion.value || edicionDisponible.value) && !cargandoFicha.value
+    && !familiasDisponibles.value.includes(formulario.familia ?? '')) formulario.familia = '';
 }, { flush: 'sync' });
 
 function opcionesCampo(campo: CampoDefinicion): string[] {
   if (campo.clave === 'agrupacion' || campo.clave === 'familia') {
-    if (idEdicion.value) return [formulario[campo.clave] ?? ''];
-    return campo.clave === 'agrupacion' ? agrupacionesDisponibles.value : familiasDisponibles.value;
+    const disponibles = campo.clave === 'agrupacion' ? agrupacionesDisponibles.value : familiasDisponibles.value;
+    const actual = formulario[campo.clave];
+    return idEdicion.value && actual && !disponibles.includes(actual) ? [actual, ...disponibles] : disponibles;
   }
   return campo.opciones ?? [];
 }
@@ -450,40 +464,61 @@ async function cargarClasificaciones() {
   cargandoClasificaciones.value = true;
   clasificacionesCargadas.value = false;
   errorClasificaciones.value = '';
+  const vista = contexto.value;
   try {
     const [grupos, entradas] = await Promise.all([
       api.get<Agrupacion[]>('/administracion/agrupaciones'),
       api.get<Familia[]>('/administracion/familias')
     ]);
+    if (vista !== contexto.value) return;
     agrupaciones.value = grupos.data;
     familias.value = entradas.data;
-    if (!agrupacionesDisponibles.value.includes(formulario.agrupacion ?? '')) formulario.agrupacion = '';
-    if (!familiasDisponibles.value.includes(formulario.familia ?? '')) formulario.familia = '';
+    if (!idEdicion.value) {
+      if (!agrupacionesDisponibles.value.includes(formulario.agrupacion ?? '')) formulario.agrupacion = '';
+      if (!familiasDisponibles.value.includes(formulario.familia ?? '')) formulario.familia = '';
+      cargaCompleta.value = true;
+    }
     clasificacionesCargadas.value = true;
   } catch (cause) {
+    if (vista !== contexto.value) return;
     errorClasificaciones.value = axios.isAxiosError(cause)
       ? cause.response?.data?.detail || 'No se pudieron cargar las agrupaciones y familias. Reintenta sin perder la ficha.'
       : 'No se pudieron cargar las agrupaciones y familias. Reintenta sin perder la ficha.';
-  } finally { cargandoClasificaciones.value = false; }
+  } finally { if (vista === contexto.value) cargandoClasificaciones.value = false; }
 }
 
 // ======================================================
 // INICIALIZAR NUEVO O EDICIÓN
 // ======================================================
 
-onMounted(async () => {
+let solicitud = 0;
+async function cargarFicha() {
+  const actual = ++solicitud, vista = contexto.value;
+  cargaCompleta.value = false; ficha.value = null; error.value = ''; mensaje.value = '';
+  clasificacionesCargadas.value = false; cargandoClasificaciones.value = false;
+  Object.assign(formulario, datosIniciales);
+  if (!auth.isAdmin) return;
   if (idEdicion.value) {
     cargandoFicha.value = true;
     try {
       const existente = await obtenerIndicadorAdmin(idEdicion.value);
+      if (actual !== solicitud || vista !== contexto.value) return;
+      if (existente.id !== idEdicion.value) throw new Error('La ficha recibida no corresponde al indicador solicitado.');
+      ficha.value = existente;
       Object.assign(formulario, existente.campos);
+      await cargarClasificaciones();
+      if (actual === solicitud && vista === contexto.value) cargaCompleta.value = true;
     } catch (e) {
+      if (actual !== solicitud || vista !== contexto.value) return;
       error.value = axios.isAxiosError(e)
         ? e.response?.data?.detail || 'No se pudo cargar la ficha. Recarga para reintentar.'
         : 'No se pudo cargar la ficha.';
-    } finally { cargandoFicha.value = false; }
+    } finally { if (actual === solicitud) cargandoFicha.value = false; }
   } else { await cargarClasificaciones(); }
-});
+}
+watch(contexto, () => { guardando.value = false; cargandoFicha.value = false; void cargarFicha(); }, { flush: 'sync' });
+onMounted(() => { void cargarFicha(); });
+onUnmounted(() => { ++solicitud; });
 
 // ======================================================
 // NAVEGACIÓN ENTRE APARTADOS
@@ -556,6 +591,7 @@ function validarFormulario(): boolean {
     indicador =>
       indicador.clave.toLowerCase() ===
       formulario.clave.trim().toLowerCase()
+      && indicador.clave !== ficha.value?.campos.clave
   );
 
   if (duplicadoBase) {
@@ -579,26 +615,31 @@ function validarFormulario(): boolean {
 // ======================================================
 
 async function guardar() {
-  if (guardando.value || cargandoFicha.value || idEdicion.value || !clasificacionesCargadas.value) return;
+  if (bloqueado.value || !cargaCompleta.value || !clasificacionesCargadas.value) return;
   if (!validarFormulario()) return;
 
   guardando.value = true;
   error.value = '';
+  const vista = contexto.value, id = idEdicion.value, actual = solicitud;
 
   try {
-    const creado = await guardarIndicador({ ...formulario });
+    const creado = id ? await actualizarIndicador(id, { ...formulario }) : await guardarIndicador({ ...formulario });
+    if (vista !== contexto.value || actual !== solicitud) return;
+    ficha.value = creado;
     Object.assign(formulario, creado.campos);
-    mensaje.value = `Indicador ${creado.campos.clave} guardado en la base. Estado: inactivo.`;
-    await router.push({ name: 'AdministradorNuevoIndicador', query: { ver: creado.id } });
+    if (!id) await router.push({ name: 'AdministradorNuevoIndicador', query: { ver: creado.id } });
+    mensaje.value = id ? `Cambios de ${creado.campos.clave} guardados. El indicador sigue inactivo.`
+      : `Indicador ${creado.campos.clave} guardado en la base. Estado: inactivo.`;
 
   } catch (e) {
+    if (vista !== contexto.value || actual !== solicitud) return;
     error.value = axios.isAxiosError(e)
       ? e.response?.data?.detail || 'No se pudo conectar con el servidor. Puedes reintentar sin perder la ficha.'
       : e instanceof Error
       ? e.message
       : 'No se pudo guardar el indicador.';
   } finally {
-    guardando.value = false;
+    if (vista === contexto.value && actual === solicitud) guardando.value = false;
   }
 }
 
@@ -629,7 +670,7 @@ function volver() {
       <h1>
         {{
           idEdicion
-            ? 'Consultar ficha del indicador'
+            ? (edicionDisponible ? 'Editar ficha del indicador' : 'Consultar ficha del indicador')
             : 'Crear indicador'
         }}
       </h1>
@@ -641,12 +682,16 @@ function volver() {
     </header>
 
     <p class="nota" role="status">
-      La ficha se guarda en la base de datos como indicador inactivo. No activa la captura
-      ni publica resultados. La edición y activación se habilitarán al definir sus reglas operativas.
+      Los indicadores nuevos se guardan como inactivos. Guardar la ficha no activa la captura
+      ni publica resultados. Puedes editar fichas inactivas. Los indicadores activos se consultan
+      sin modificar su ficha. Cambiar la fórmula documental no configura el cálculo operativo;
+      revisa después su metodología antes de activar.
     </p>
 
     <p v-if="mensaje" class="nota" role="status">{{ mensaje }}</p>
     <p v-if="cargandoFicha" class="nota" role="status">Cargando ficha…</p>
+    <p v-if="ficha?.activo" class="nota" role="status">Este indicador está activo: su ficha está en solo lectura.</p>
+    <button v-if="idEdicion && error && !cargaCompleta" type="button" class="btn-secundario" :disabled="cargandoFicha" @click="cargarFicha">Reintentar carga de ficha</button>
     <p v-if="cargandoClasificaciones" class="nota" role="status">Cargando agrupaciones y familias…</p>
     <div v-if="errorClasificaciones" class="error" role="alert">
       <p>{{ errorClasificaciones }}</p>
@@ -765,7 +810,7 @@ function volver() {
                 :name="campo.clave"
                 v-model="formulario[campo.clave]"
                 rows="4"
-                :disabled="guardando || cargandoFicha || !!idEdicion"
+                :disabled="bloqueado"
                 :placeholder="
                   `Captura ${campo.etiqueta.toLowerCase()}`
                 "
@@ -775,7 +820,7 @@ function volver() {
                 v-else-if="campo.tipo === 'select'"
                 :name="campo.clave"
                 v-model="formulario[campo.clave]"
-                :disabled="guardando || cargandoFicha || !!idEdicion || ((campo.clave === 'agrupacion' || campo.clave === 'familia') && !clasificacionesCargadas) || (campo.clave === 'familia' && !formulario.agrupacion)"
+                :disabled="bloqueado || ((campo.clave === 'agrupacion' || campo.clave === 'familia') && !clasificacionesCargadas) || (campo.clave === 'familia' && !formulario.agrupacion)"
               >
                 <option value="">
                   Selecciona una opción
@@ -795,8 +840,8 @@ function volver() {
                 :name="campo.clave"
                 v-model="formulario[campo.clave]"
                 type="text"
-                :readonly="campo.clave === 'consecutivo' || !!idEdicion"
-                :disabled="guardando || cargandoFicha"
+                :readonly="campo.clave === 'consecutivo'"
+                :disabled="bloqueado"
                 :placeholder="
                   `Captura ${campo.etiqueta.toLowerCase()}`
                 "
@@ -824,15 +869,15 @@ function volver() {
         </button>
 
         <button
-          v-if="!idEdicion"
+          v-if="!idEdicion || edicionDisponible"
           type="submit"
           class="btn-principal"
-          :disabled="guardando || !clasificacionesCargadas"
+          :disabled="bloqueado || !cargaCompleta || !clasificacionesCargadas"
         >
           {{
             guardando
               ? 'Guardando...'
-              : 'Guardar indicador'
+              : idEdicion ? 'Guardar cambios' : 'Guardar indicador'
           }}
         </button>
       </footer>

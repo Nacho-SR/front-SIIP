@@ -6,10 +6,16 @@ import { idSchema } from '../auth/schemas/auth.schema.js';
 import { guardarMetodologiaSchema, metodologiasConfigSchema, simulacionMetodologiaSchema, resultadoSimulacionSchema } from './schemas/metodologia.schema.js';
 import type { GuardarMetodologia, SimulacionMetodologia } from './schemas/metodologia.schema.js';
 import type { MetodologiaRepository } from './repositories/metodologia.repository.js';
+import { simulacionCalculoSchema, resultadoCalculoSchema, type SimulacionCalculo } from '../evaluacion/schemas/simulacion.schema.js';
+import { simularCalculo } from '../evaluacion/services/simulacion.service.js';
 
 export async function metodologiaRoutes(app: FastifyInstance, options: { repository?: MetodologiaRepository }) {
   app.addHook('onRequest', app.requireSession);
   app.addHook('onRequest', requireRoles('administrador'));
+  app.post<{ Body: SimulacionCalculo }>('/indicadores/calculos/simular', {
+    bodyLimit: 8192,
+    schema: { body: simulacionCalculoSchema, querystring: z.strictObject({}), response: { 200: resultadoCalculoSchema } },
+  }, request => simularCalculo(request.body));
   const path = '/indicadores/:id/metodologia';
   const params = z.object({ id: idSchema });
   if (!options.repository) {

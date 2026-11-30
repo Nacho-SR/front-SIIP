@@ -483,6 +483,45 @@ paths:
           "application/json":
             "schema":
               "$ref": "#/components/schemas/SimulacionMetodologia"
+  /administracion/indicadores/calculos/simular:
+    post:
+      tags: [Administracion]
+      x-roles: [administrador]
+      x-estado-contrato: Implementado 30/11/2026, aritmética de prueba sin persistencia ni BD
+      operationId: simularCalculoAritmetico
+      summary: Explorar cociente, variación, complemento o crecimiento real
+      description: Datos manuales de prueba. No registra metodología, antecedentes, referencias, capturas o publicaciones; no devuelve semáforo. Exige sesión, Origin y CSRF. Hasta 8192 bytes, sin query ni propiedades adicionales. Los límites matemáticos no autorizan rangos de captura.
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimulacionAritmetica'
+      responses:
+        '200':
+          description: Valor decimal sin redondeo de presentación, o causa matemática sin valor.
+          headers:
+            Cache-Control:
+              schema: {type: string, const: no-store}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [valor, motivo]
+                properties:
+                  valor: {type: [string, 'null']}
+                  motivo: {enum: [DENOMINADOR_CERO, BASE_CERO, AJUSTE_INFLACION_CERO, null]}
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/NoPermitido'
+        '422':
+          $ref: '#/components/responses/DatosInvalidos'
+        '413':
+          $ref: '#/components/responses/CargaExcesiva'
   /administracion/indicadores/{id}/variables:
     get:
       tags: &a1
@@ -633,6 +672,45 @@ paths:
         "503":
           $ref: "#/components/responses/AutenticacionNoConfigurada"
   /administracion/indicadores/{id}:
+    patch:
+      tags: [Administracion]
+      x-roles: [administrador]
+      x-estado-contrato: Implementado; interfaz de edición de inactivas corregida 30/11/2026
+      operationId: actualizarIndicadorAdministrado
+      summary: Actualizar ficha documental conservando ID, consecutivo y estado
+      description: Actualización documental auditada. El backend protege los campos críticos de indicadores activos; esta pantalla solo edita inactivos. La propia clave base puede conservarse, no ocupar otra clave reservada. Familia y agrupación deben estar activas y coincidir con la clave. No cambia las variables registradas ni la metodología operativa; revisar coherencia antes de activar.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Id'
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AltaIndicador'
+      responses:
+        '200':
+          description: Ficha actualizada con auditoría en la misma transacción.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IndicadorAdministrado'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/NoPermitido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '422':
+          $ref: '#/components/responses/DatosInvalidos'
+        '503':
+          $ref: '#/components/responses/NoDisponible'
     get:
       tags: *a1
       x-roles: *a2
@@ -2437,6 +2515,45 @@ components:
         maximum: 100
         default: 20
   schemas:
+    DecimalSimulacion:
+      type: string
+      maxLength: 34
+      pattern: '^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$'
+      description: Máximo 32 dígitos en total, sin contar signo/punto. Sin espacios, coma, exponente o conversión implícita. Entrada de prueba, sin escala de persistencia aprobada.
+    SimulacionAritmetica:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [tipo, numerador, denominador, factor]
+          properties:
+            tipo: {const: cociente}
+            numerador: {$ref: '#/components/schemas/DecimalSimulacion'}
+            denominador: {$ref: '#/components/schemas/DecimalSimulacion'}
+            factor: {$ref: '#/components/schemas/DecimalSimulacion'}
+        - type: object
+          additionalProperties: false
+          required: [tipo, actual, anterior, factor]
+          properties:
+            tipo: {const: variacion}
+            actual: {$ref: '#/components/schemas/DecimalSimulacion'}
+            anterior: {$ref: '#/components/schemas/DecimalSimulacion'}
+            factor: {$ref: '#/components/schemas/DecimalSimulacion'}
+        - type: object
+          additionalProperties: false
+          required: [tipo, base, parte, factor]
+          properties:
+            tipo: {const: complemento}
+            base: {$ref: '#/components/schemas/DecimalSimulacion'}
+            parte: {$ref: '#/components/schemas/DecimalSimulacion'}
+            factor: {$ref: '#/components/schemas/DecimalSimulacion'}
+        - type: object
+          additionalProperties: false
+          required: [tipo, actual, anterior, inflacionPorcentual]
+          properties:
+            tipo: {const: crecimiento_real}
+            actual: {$ref: '#/components/schemas/DecimalSimulacion'}
+            anterior: {$ref: '#/components/schemas/DecimalSimulacion'}
+            inflacionPorcentual: {$ref: '#/components/schemas/DecimalSimulacion'}
     Id:
       type: string
       pattern: ^[1-9][0-9]{0,18}$

@@ -149,16 +149,18 @@ test('cambiar agrupación filtra familias y borra una familia incompatible', asy
     assert.equal(state.formulario.familia, '');
     assert.ok(state.familiasDisponibles.includes(otro.familia));
   });
-  assert.match(html, /indicador inactivo/);
+  assert.match(html, /indicadores nuevos se guardan como inactivos/);
 });
 
 test('el guardado también rechaza una familia de otra agrupación sin escribir', async () => {
+  useAuthStore().user = { ...useAuthStore().user, rol: 'administrador', dependencia_id: null };
   const primero = catalogo[0];
   const otro = catalogo.find(indicador => indicador.agrupacion !== primero.agrupacion);
   let escrituras = 0;
   await conAlmacenamiento('localStorage', { setItem() { escrituras++; } }, async () => {
     const { state } = await render(NuevoIndicadorView, state => {
       clasificaciones(state, [primero, otro]);
+      state.cargaCompleta = true;
       for (const campo of state.camposRequeridos) state.formulario[campo.clave] = 'Ejemplo';
       Object.assign(state.formulario, { clave: 'FICHA-PRUEBA', agrupacion: primero.agrupacion, familia: otro.familia });
     });

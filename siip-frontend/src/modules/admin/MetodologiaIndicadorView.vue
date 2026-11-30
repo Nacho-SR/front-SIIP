@@ -11,6 +11,7 @@ import axios from 'axios';
 import { useRoute } from 'vue-router';
 
 import api from '../../core/api';
+import SimuladorCalculo from './components/SimuladorCalculo.vue';
 
 import {
   obtenerIndicadorAdmin,
@@ -830,6 +831,8 @@ onMounted(() => {
       {{ mensaje }}
     </p>
 
+    <SimuladorCalculo :key="$route.fullPath" />
+
     <template
       v-if="indicador && cargaCompleta"
     >
@@ -948,6 +951,7 @@ onMounted(() => {
       <!-- ===================================
            COMPATIBILIDAD
       ==================================== -->
+
 
       <section
         class="compatibilidad-metodo"

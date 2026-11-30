@@ -13,7 +13,7 @@ const usuario = {
 };
 const anonymous = { usuario: null, csrf_token: 'csrf-anonimo-de-prueba' };
 const authenticated = { usuario, csrf_token: 'csrf-autenticado-de-prueba' };
-let vite, api, router, useAuthStore, auth, requests, responses, AdminUsuariosView, AdminDependenciasView, AdminView, AdminIndicadoresView, VariablesIndicadorView, MetodologiaIndicadorView, ActivacionIndicadorView, MainLayout, LoginView, DashboardView, NuevoIndicadorView, RestablecerView, ClasificacionesGestion;
+let vite, api, router, useAuthStore, auth, requests, responses, AdminUsuariosView, AdminDependenciasView, AdminView, AdminIndicadoresView, VariablesIndicadorView, MetodologiaIndicadorView, ActivacionIndicadorView, MainLayout, LoginView, DashboardView, NuevoIndicadorView, RestablecerView, ClasificacionesGestion, SimuladorCalculo;
 
 before(async () => {
   vite = await createServer({
@@ -43,6 +43,7 @@ before(async () => {
   ({ default: LoginView } = await vite.ssrLoadModule('/src/modules/auth/LoginView.vue'));
   ({ default: DashboardView } = await vite.ssrLoadModule('/src/modules/dashboard/DashboardView.vue'));
   ({ default: NuevoIndicadorView } = await vite.ssrLoadModule('/src/modules/admin/NuevoIndicadorView.vue'));
+  ({ default: SimuladorCalculo } = await vite.ssrLoadModule('/src/modules/admin/components/SimuladorCalculo.vue'));
   ({ default: RestablecerView } = await vite.ssrLoadModule('/src/modules/auth/RestablecerContraseñaView.vue'));
   ({ default: ClasificacionesGestion } = await vite.ssrLoadModule('/src/modules/admin/components/ClasificacionesGestion.vue'));
   for (const route of router.getRoutes()) {
@@ -932,6 +933,87 @@ test('consultar una ficha conserva la clasificación guardada aunque ya no esté
   assert.deepEqual(state.opcionesCampo({ clave: 'agrupacion' }), ['09. Nombre anterior']);
   assert.match(html, /F55\. Familia inactiva/); assert.match(html, /09\. Nombre anterior/);
   assert.equal(requests.length, 0);
+});
+
+async function fichaEdicion(activo = false) {
+  const form = await fichaNueva();
+  const campos = Object.fromEntries(form.todosLosCampos.map(c => [c.clave, 'Dato documental']));
+  const base = form.catalogoBase[0];
+  Object.assign(campos, { clave: base.clave, agrupacion: base.agrupacion, familia: base.familia, consecutivo: '147' });
+  const grupo = { id: '1', codigo: campos.agrupacion.split('.')[0], nombre: campos.agrupacion.split('. ').slice(1).join('. '), activo: true };
+  const familia = { id: '2', codigo: campos.familia.split('.')[0], nombre: campos.familia.split('. ').slice(1).join('. '), agrupacion_id: '1', activo: true };
+  await router.replace('/administrador/indicadores/nuevo?ver=22');
+  const state = (await renderComponent(NuevoIndicadorView)).state;
+  const ficha = { id: '22', activo, campos, creadoEn: '2026-11-30', actualizadoEn: '2026-11-30' };
+  responses.push({ data: ficha }, { data: [grupo] }, { data: [familia] });
+  await state.cargarFicha();
+  return { form: state, ficha, grupo, familia };
+}
+
+test('editar una ficha base inactiva envía PATCH sin consecutivo y conserva cambios ante conflicto', async () => {
+  const { form, ficha } = await fichaEdicion();
+  assert.equal(form.edicionDisponible, true); assert.equal(form.bloqueado, false);
+  const { html } = await renderComponent(NuevoIndicadorView, state => {
+    state.ficha = ficha; state.cargaCompleta = true; state.clasificacionesCargadas = true;
+    state.agrupaciones = form.agrupaciones; state.familias = form.familias;
+    Object.assign(state.formulario, ficha.campos);
+  });
+  assert.match(html, /Guardar cambios/);
+  assert.doesNotMatch(html.match(/<textarea[^>]*name="nombre"[^>]*>/)[0], /disabled/);
+  form.formulario.nombre = 'Nombre corregido';
+  responses.push({ status: 409, data: { detail: 'La ficha cambió. Revisa la configuración.' } });
+  await form.guardar();
+  assert.equal(requests.at(-1).method, 'patch');
+  assert.equal(requests.at(-1).url, '/administracion/indicadores/22');
+  assert.equal(JSON.parse(requests.at(-1).data).consecutivo, undefined);
+  assert.equal(form.formulario.nombre, 'Nombre corregido'); assert.match(form.error, /La ficha cambió/);
+  const actualizada = { ...ficha, campos: { ...ficha.campos, nombre: 'Nombre corregido' } };
+  responses.push({ data: actualizada }); await form.guardar();
+  assert.match(form.mensaje, /Cambios.*guardados/); assert.equal(form.ficha.campos.nombre, 'Nombre corregido');
+  form.formulario.clave = form.catalogoBase[1].clave;
+  const count = requests.length; await form.guardar();
+  assert.equal(requests.length, count); assert.match(form.error, /clave ya existe/);
+});
+
+test('ficha activa o carga fallida no habilitan guardar ni alteran la clasificación histórica', async () => {
+  const { form, ficha } = await fichaEdicion(true);
+  const { html } = await renderComponent(NuevoIndicadorView, state => {
+    state.ficha = ficha; state.cargaCompleta = true; Object.assign(state.formulario, ficha.campos);
+  });
+  assert.doesNotMatch(html, /Guardar cambios/); assert.match(html, /está en solo lectura/);
+  const count = requests.length; await form.guardar();
+  assert.equal(form.bloqueado, true); assert.equal(requests.length, count);
+  responses.push({ status: 404, data: { detail: 'No existe la ficha.' } });
+  await form.cargarFicha(); await form.guardar();
+  assert.equal(form.cargaCompleta, false); assert.equal(form.ficha, null);
+  assert.match(form.error, /No existe/); assert.equal(requests.length, count + 1);
+});
+
+test('editar clasificación valida la pertenencia de familia y usa el catálogo vigente de la API', async () => {
+  const { form } = await fichaEdicion();
+  form.agrupaciones.push(grupoNuevo); form.familias.push(familiaNueva);
+  form.formulario.agrupacion = '09. Agrupación nueva';
+  assert.deepEqual(form.familiasDisponibles, ['F55. Familia nueva']);
+  assert.equal(form.validarFormulario(), false); assert.match(form.error, /pertenezca a la agrupación/);
+  form.formulario.familia = 'F55. Familia nueva'; assert.equal(form.validarFormulario(), true);
+});
+
+test('el simulador envía solo los operandos del tipo seleccionado y no guarda ni colorea', async () => {
+  auth.initialized = true; auth.user = { ...usuario, rol: 'administrador', dependencia_id: null };
+  const { state: form, html } = await renderComponent(SimuladorCalculo);
+  assert.match(html, /Variación entre dos valores/); assert.match(html, /no guarda la metodología/);
+  form.tipo = 'variacion'; Object.assign(form.datos, { actual: '120.5', anterior: '100', factor: '100' });
+  responses.push({ data: { valor: '20.5', motivo: null } }); await form.simular();
+  assert.deepEqual(JSON.parse(requests.at(-1).data), { tipo: 'variacion', actual: '120.5', anterior: '100', factor: '100' });
+  assert.equal(requests.at(-1).url, '/administracion/indicadores/calculos/simular');
+  assert.deepEqual(form.resultado, { valor: '20.5', motivo: null });
+  form.tipo = 'crecimiento_real';
+  Object.assign(form.datos, { actual: '121', anterior: '100', inflacionPorcentual: '10' });
+  responses.push({ data: { valor: '10', motivo: null } }); await form.simular();
+  assert.deepEqual(JSON.parse(requests.at(-1).data), { tipo: 'crecimiento_real', actual: '121', anterior: '100', inflacionPorcentual: '10' });
+  form.datos.actual = '1,000'; const count = requests.length; await form.simular();
+  assert.equal(requests.length, count); assert.match(form.error, /punto decimal/);
+  auth.user = { ...usuario, rol: 'consulta' }; await form.simular(); assert.equal(requests.length, count);
 });
 
 test('editar un usuario no envía contraseña, conserva el modal ante conflicto y permite desactivarlo', async () => {

@@ -75,3 +75,38 @@ test('metodología: cuatro perfiles, sesión, CSRF y Origin en guardado y simula
   assert.equal(preview.statusCode, 200); assert.equal(preview.json().semaforo, 'verde');
   assert.equal((await app.inject({ method: 'POST', url: url + '/simular', headers, payload: simulacion(101, 100) })).statusCode, 422);
 });
+
+test('el simulador aritmético conserva permisos/CSRF y no llama al repositorio', async t => {
+  const { app, account, calls, headers } = await fixture(t);
+  const endpoint = '/api/v1/administracion/indicadores/calculos/simular';
+  const payload = { tipo: 'variacion', actual: '120', anterior: '100', factor: '100' };
+  const anonymous = await app.inject('/api/v1/auth/sesion');
+  assert.equal((await app.inject({ method: 'POST', url: endpoint, payload,
+    headers: { origin, cookie: cookie(anonymous), 'x-csrf-token': anonymous.json().csrf_token } })).statusCode, 401);
+  for (const rol of ['captura', 'revision', 'consulta']) {
+    Object.assign(account, { rol, dependencia_id: rol === 'consulta' ? null : '7', dependencia_activa: rol === 'consulta' ? null : true });
+    assert.equal((await app.inject({ method: 'POST', url: endpoint, headers, payload })).statusCode, 403);
+  }
+  Object.assign(account, { rol: 'administrador', dependencia_id: null, dependencia_activa: null });
+  for (const invalid of [{ ...headers, origin: 'https://invalid.example.test' }, { ...headers, 'x-csrf-token': 'invalid' }]) {
+    assert.equal((await app.inject({ method: 'POST', url: endpoint, headers: invalid, payload })).statusCode, 403);
+  }
+  for (const [input, result] of [
+    [{ tipo: 'cociente', numerador: '3', denominador: '8', factor: '1000' }, { valor: '375', motivo: null }],
+    [payload, { valor: '20', motivo: null }],
+    [{ ...payload, anterior: '0' }, { valor: null, motivo: 'BASE_CERO' }],
+    [{ tipo: 'complemento', base: '100', parte: '30', factor: '100' }, { valor: '70', motivo: null }],
+    [{ tipo: 'crecimiento_real', actual: '121', anterior: '100', inflacionPorcentual: '10' }, { valor: '10', motivo: null }],
+    [{ tipo: 'crecimiento_real', actual: '121', anterior: '100', inflacionPorcentual: '-100' }, { valor: null, motivo: 'AJUSTE_INFLACION_CERO' }],
+  ]) {
+    const response = await app.inject({ method: 'POST', url: endpoint, headers, payload: input });
+    assert.equal(response.statusCode, 200); assert.equal(response.headers['cache-control'], 'no-store');
+    assert.deepEqual(response.json(), result);
+  }
+  for (const input of [{ ...payload, actual: 120 }, { ...payload, actual: '1e2' }, { ...payload, actual: "1'; DROP TABLE indicadores;--" },
+    { ...payload, actual: '9'.repeat(33) }, { ...payload, tipo: 'eval' }, { ...payload, formula: 'actual/anterior' },
+    { ...payload, indicadorId: '1' }]) {
+    assert.equal((await app.inject({ method: 'POST', url: endpoint, headers, payload: input })).statusCode, 422);
+  }
+  assert.deepEqual(calls, []);
+});

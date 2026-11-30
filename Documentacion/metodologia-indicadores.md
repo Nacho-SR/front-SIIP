@@ -1,5 +1,21 @@
 # Preparación de cálculo y semáforo — 10/11/2026
 
+Actualización 30/11/2026, alcance elegido por el usuario: **Explorar tipos de
+cálculo** permite seleccionar y simular cociente/tasa, variación, complemento y
+crecimiento real. Usa valores manuales de prueba y el módulo decimal del backend;
+no guarda metodología, referencias, antecedentes ni capturas y no asigna color.
+Los antecedentes escritos en el simulador no son campos editables del indicador
+operativo. No infiere periodos, fuentes, vigencias o acumulaciones. El guardado
+de abajo conserva exclusivamente parte/total y sus restricciones actuales.
+
+`POST /api/v1/administracion/indicadores/calculos/simular` requiere sesión de
+Administrador, Origin y CSRF, sin repositorio de metodología ni acceso a BD.
+Devuelve `{valor, motivo}`; no devuelve semáforo. Contrato y ejemplos en
+`siip-backend/src/modules/evaluacion/README.md` y OpenAPI. Las funciones puras
+existentes se reutilizan sin cambiar su precisión. No hubo SQL ni escrituras
+reales; comprobaciones sintéticas cliente–API y de permisos. Revisión visual
+pendiente: IAB agotó conexión local y Chrome no está disponible en la herramienta.
+
 Conciliación documental del 24/11/2026: [cuestionario recibido](conciliacion-respuestas-cuestionario.md).
 El contrato implementado que sigue se conserva. G05 no fija precisión ni momento
 del redondeo; G06 propone aceptar cualquier cantidad sin resolver signos/rangos

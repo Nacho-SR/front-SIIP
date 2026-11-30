@@ -38,6 +38,18 @@ Este repositorio corresponde al **Sistema Integrado de Indicadores de Planeació
 
 ## Integración visual en develop — 09/11/2026
 
+- 30/11/2026: Editar indicador habilita el PATCH existente para fichas inactivas;
+  activas se consultan en solo lectura. La propia clave base puede conservarse,
+  no ocupar otra. Las clasificaciones proceden de la API; errores preservan el
+  formulario y una ficha no comprobada no habilita guardar. Se distingue ficha
+  documental de variables/metodología. Con alcance elegido expresamente por el
+  usuario, selector y simulador aritmético de cuatro tipos reutilizan el módulo
+  decimal en POST `/administracion/indicadores/calculos/simular`, solo Admin con
+  sesión/Origin/CSRF, sin BD, color, escritura o activación. Antecedentes manuales
+  únicamente de prueba. Guardar metodología conserva solo parte/total compatible.
+  Sin SQL ni datos reales modificados; ver `alta-indicadores.md`,
+  `metodologia-indicadores.md` y README de Evaluación. Revisión visual pendiente.
+
 - Preparación administrativa, punto 2 del 24/11/2026: la pantalla existente de activación incorpora variables registradas, responsables activos/faltantes/inactivos, metodología guardada y fecha de inicio. Acceso Ver preparación desde filas activas/inactivas, sin consultas en lote. Reutiliza GET ficha/activación/variables y sus guards de Administrador; sin backend/SQL nuevos. Pendientes y puedeActivar proceden del servidor; inicio/metodología aplicados salen de la única activación abierta del historial, sin sustituirlos por la última metodología guardada. Carga parcial, IDs/estado discordantes, cambios de indicador o sesión y respuestas atrasadas no habilitan un panel comprobado. No equivale a autorización de ficha ni crea capturas/publicaciones. Ver `Documentacion/preparacion-indicadores.md`; revisión visual/BD real pendientes.
 
 - Consulta real, punto 1 del 24/11/2026: `GET /api/v1/consulta/indicadores` y `ConsultaView` leen fichas persistidas con proyección documental propia. Consulta/Revisión/Administrador: catálogo global; Captura: solo vínculo de variables con dependencia activa de sesión, incluidas fichas inactivas identificadas. Sin escrituras, PDF, variables/valores internos, auditoría ni publicación. Esta pantalla ya no usa JSON/sessionStorage; otras vistas conservan consumidores del prototipo. Sin resultados operativos: valor/color/versiones null, corte/semáforo deshabilitados y calendario solo orientativo. No infiere gris ni decide retiro temático. Sin SQL nuevo ni BD real consultada; pruebas con dobles e integración de cuatro perfiles. Revisión visual pendiente por bloqueo del navegador/Computer Use. Ver `Documentacion/consulta-indicadores.md`.

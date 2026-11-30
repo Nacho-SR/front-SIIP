@@ -60,8 +60,9 @@ contexto decimal local de 40 dígitos para esas comparaciones y presentación de
 cuatro decimales. No cambia los umbrales 75/90 del ejemplo 130, el contrato HTTP,
 los snapshots ni las versiones persistidas.
 
-No se amplía la selección ni la activación de metodologías en UI/API, no se añaden
-endpoints/SQL, no se leen o modifican datos reales y no se calculan publicaciones.
+La actualización del 30/11 añade un simulador aritmético de Administración,
+separado de las metodologías que se pueden guardar. No amplía su activación,
+no añade SQL ni consulta datos reales y no calcula publicaciones.
 Resolver referencias e historia, semaforizar tendencias, acumular, datos directos,
 sumas y evaluación temática siguen pendientes de sus pasos y acuerdos respectivos.
 Solo se habilitarán indicadores completos, compatibles y probados; estas funciones
@@ -70,3 +71,27 @@ no acreditan por sí mismas la compatibilidad de las 63 fichas.
 Pruebas en `test/calculo.test.mjs`: ejemplos, factores, ceros, negativos, precisión,
 rechazo de entradas inválidas y ausencia de efectos laterales. Las pruebas de
 metodología existentes comprueban que se conserva la simulación y sus permisos.
+
+## Simulador administrativo — 30/11/2026
+
+`POST /api/v1/administracion/indicadores/calculos/simular`, solo Administrador,
+sesión/Origin/CSRF obligatorios, `Cache-Control: no-store`, límite 8192 bytes,
+sin query ni propiedades adicionales. No requiere repositorio/BD.
+
+| `tipo` | Campos obligatorios como cadenas decimales |
+| --- | --- |
+| `cociente` | `numerador`, `denominador`, `factor` |
+| `variacion` | `actual`, `anterior`, `factor` |
+| `complemento` | `base`, `parte`, `factor` |
+| `crecimiento_real` | `actual`, `anterior`, `inflacionPorcentual` |
+
+Ejemplo: `{ "tipo": "variacion", "actual": "120", "anterior": "100", "factor": "100" }`
+devuelve `{ "valor": "20", "motivo": null }`.
+La inflación se expresa en puntos porcentuales: 4 % es `"4"`, no `"0.04"`.
+Factor 100 produce porcentaje, 1000 por mil, 1 cociente.
+
+Se conservan signos y causas matemáticas del módulo puro; estos datos de prueba
+no aprueban rangos de captura de ninguna ficha. El resultado no tiene semáforo ni
+se guarda. Otros tipos continúan sin configuración persistente hasta implementar
+sus referencias, correspondencia histórica y reglas conciliadas. El simulador de
+parte/total por indicador conserva su contrato con cuatro decimales y color.

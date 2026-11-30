@@ -3,9 +3,9 @@ import { z } from 'zod';
 
 // Margen para operar hasta tres entradas de 32 dígitos antes de la división final.
 const ExactDecimal = Decimal.clone({ precision: 100, rounding: Decimal.ROUND_HALF_UP });
-const decimalSchema = z.string().max(34).regex(/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/)
-  .refine(value => value.replace(/[-.]/g, '').length <= 32, 'Usa hasta 32 dígitos entre la parte entera y fraccionaria.')
-  .transform(value => new ExactDecimal(value));
+export const entradaDecimalSchema = z.string().max(34).regex(/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/)
+  .refine(value => value.replace(/[-.]/g, '').length <= 32, 'Usa hasta 32 dígitos entre la parte entera y fraccionaria.');
+const decimalSchema = entradaDecimalSchema.transform(value => new ExactDecimal(value));
 const cocienteSchema = z.strictObject({ numerador: decimalSchema, denominador: decimalSchema, factor: decimalSchema });
 const variacionSchema = z.strictObject({ actual: decimalSchema, anterior: decimalSchema, factor: decimalSchema });
 const complementoSchema = z.strictObject({ base: decimalSchema, parte: decimalSchema, factor: decimalSchema });

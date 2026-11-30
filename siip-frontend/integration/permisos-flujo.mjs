@@ -42,7 +42,7 @@ const rows = [
 ];
 const adminReads = ['usuarios', 'dependencias', 'indicadores', 'agrupaciones', 'familias',
   'indicadores/1/variables', 'indicadores/1/metodologia', 'indicadores/1/activacion'];
-let vite, api, router, auth, useAuthStore, CaptureView, ConsultaView, ActivacionIndicadorView, app, accounts, cookie, sqlCalls, adminCalls;
+let vite, api, router, auth, useAuthStore, CaptureView, ConsultaView, ActivacionIndicadorView, SimuladorCalculo, app, accounts, cookie, sqlCalls, adminCalls;
 const fichas = [...new Map(rows.map(row => [row.indicadorId, {
   ...Object.fromEntries(Object.keys(fichaConsultaSchema.shape).map(key => [key, ''])),
   id: row.indicadorId, activo: row.activo, clave: row.clave, nombre: row.nombre,
@@ -63,6 +63,7 @@ before(async () => {
   ({ default: CaptureView } = await vite.ssrLoadModule('/src/modules/capture/CaptureView.vue'));
   ({ default: ConsultaView } = await vite.ssrLoadModule('/src/modules/consulta/ConsultaView.vue'));
   ({ default: ActivacionIndicadorView } = await vite.ssrLoadModule('/src/modules/admin/ActivacionIndicadorView.vue'));
+  ({ default: SimuladorCalculo } = await vite.ssrLoadModule('/src/modules/admin/components/SimuladorCalculo.vue'));
   for (const route of router.getRoutes()) if (route.components) route.components.default = { render: () => null };
 });
 after(async () => { await vite?.close(); await loader.unregister(); });
@@ -138,6 +139,17 @@ async function render(preparar, view = CaptureView) {
   return { html: await renderToString(component), state };
 }
 const denied = error => error.response?.status === 403 && error.response.data.codigo === 'NO_PERMITIDO';
+
+test('simulador → cliente HTTP → API calcula con sesión/CSRF sin llamar a datos o administración', async () => {
+  await login('4');
+  const { state } = await render(undefined, SimuladorCalculo);
+  state.tipo = 'crecimiento_real';
+  Object.assign(state.datos, { actual: '121', anterior: '100', inflacionPorcentual: '10' });
+  await state.simular();
+  assert.equal(state.error, ''); assert.deepEqual(state.resultado, { valor: '10', motivo: null });
+  assert.deepEqual(sqlCalls, []); assert.deepEqual(adminCalls, []);
+  assert.equal(Object.hasOwn(state.resultado, 'semaforo'), false);
+});
 
 test('preparación administrativa consulta tres recursos protegidos sin activar ni crear configuración', async () => {
   await login('4'); await router.replace('/administrador/indicadores/1/activacion');
