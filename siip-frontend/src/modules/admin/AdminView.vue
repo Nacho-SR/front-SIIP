@@ -34,6 +34,15 @@ const secciones: SeccionAdmin[] = [
   {
     nombre: 'Familias',
     ruta: '/administrador/familias'
+  },
+
+  // ==========================================
+  // RESPALDOS POR PERÍODO
+  // ==========================================
+
+  {
+    nombre: 'Respaldos por período',
+    ruta: '/administrador/respaldos'
   }
 ];
 
@@ -69,8 +78,9 @@ function activa(ruta: string): boolean {
 
         <p>
           Gestiona usuarios, dependencias,
-          indicadores, agrupaciones temáticas
-          y familias del SIIP Salamanca.
+          indicadores, agrupaciones temáticas,
+          familias y respaldos por período
+          del SIIP Salamanca.
         </p>
       </div>
 
