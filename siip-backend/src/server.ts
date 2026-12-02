@@ -83,6 +83,9 @@ import {
 } from './modules/indicadores/repositories/activacion.repository.js';
 import { createBandejaRepository } from './modules/operacion/repositories/bandeja.repository.js';
 import { createConsultaRepository } from './modules/consulta/repositories/consulta.repository.js';
+import {
+  createSemaforoRepository
+} from './modules/indicadores/repositories/semaforo.repository.js';
 
 // ============================================
 // VARIABLES DE ENTORNO
@@ -177,6 +180,7 @@ const app = await buildApp(
         // ------------------------------------
 
         users: createUsersRepository(pool),
+        semaforo: createSemaforoRepository(pool),
 
         // ------------------------------------
         // INDICADORES
@@ -213,7 +217,12 @@ const app = await buildApp(
         activaciones:
           createActivacionRepository(pool),
         bandeja: createBandejaRepository(pool),
-        consulta: createConsultaRepository(pool)
+        consulta: createConsultaRepository(pool),
+
+        // ------------------------------------
+        // REPORTES
+        // ------------------------------------
+        reportesPool: pool,
       }
     : undefined
 );
