@@ -52,10 +52,14 @@ const handleLogin = async () => {
           INTELIGENCIA PARA LA PLANEACIÓN
         </span>
 
-        <h1>
+        <h1 class="hero-system-name">
+          Sistema Integrado de Indicadores de Planeación
+        </h1>
+
+        <h2 class="hero-slogan">
           Los datos construyen
           <em>mejores decisiones.</em>
-        </h1>
+        </h2>
 
         <p>
           Plataforma municipal para consultar,
@@ -362,6 +366,18 @@ const handleLogin = async () => {
 
 /* Mensaje principal */
 
+.hero-system-name {
+  max-width: 630px;
+  margin: 17px 0 0;
+  color: #ffffff;
+  font-family: Georgia, serif;
+  font-size: clamp(34px, 4vw, 58px);
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -.03em;
+  text-wrap: balance;
+}
+
 .hero-content {
   position: relative;
   max-width: 620px;
@@ -374,16 +390,16 @@ const handleLogin = async () => {
   letter-spacing: .16em;
 }
 
-.hero-content h1 {
+.hero-slogan {
   margin: 18px 0 25px;
   font-family: Georgia, serif;
-  font-size: clamp(40px, 5vw, 72px);
+  font-size: clamp(24px, 2.6vw, 36px);
   font-weight: 500;
-  line-height: 1.12;
+  line-height: 1.22;
   letter-spacing: -.04em;
 }
 
-.hero-content h1 em {
+.hero-slogan em {
   display: block;
   color: #edcb89;
   font-style: normal;
@@ -634,8 +650,12 @@ const handleLogin = async () => {
     gap: 32px;
   }
 
-  .hero-content h1 {
-    font-size: clamp(34px, 6vw, 48px);
+  .hero-system-name {
+    font-size: clamp(32px, 5vw, 46px);
+  }
+
+  .hero-slogan {
+    font-size: clamp(23px, 3.5vw, 31px);
   }
 
   .hero-features,
@@ -658,8 +678,12 @@ const handleLogin = async () => {
     padding: 24px;
   }
 
-  .hero-content h1 {
-    font-size: 35px;
+  .hero-system-name {
+    font-size: clamp(30px, 8vw, 38px);
+  }
+
+  .hero-slogan {
+    font-size: 23px;
     margin: 14px 0;
   }
 
