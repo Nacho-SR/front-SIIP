@@ -161,15 +161,17 @@ const handleLogin = async () => {
                     : 'Mostrar contraseña'
                 "
                 :aria-pressed="mostrarPassword"
+                aria-controls="password"
                 @click="
                   mostrarPassword = !mostrarPassword
                 "
               >
-                {{
-                  mostrarPassword
-                    ? 'Ocultar'
-                    : 'Mostrar'
-                }}
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+                  stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+                  <circle cx="12" cy="12" r="3" />
+                  <path v-if="mostrarPassword" d="m3 3 18 18" />
+                </svg>
               </button>
             </div>
           </div>
@@ -551,16 +553,22 @@ const handleLogin = async () => {
 .password-wrapper {
   position: relative;
 }
-.password-wrapper input { padding-right: 100px; }
+.password-wrapper input { padding-right: 56px; }
 
 .password-toggle {
   position: absolute;
   top: 2px;
+  bottom: 2px;
   right: 4px;
+  width: 44px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
-.password-toggle:hover {
-  text-decoration: underline;
+.password-toggle:hover:not(:disabled) {
+  background: transparent;
+  transform: none;
 }
 
 .form-error {
