@@ -100,6 +100,11 @@ import { bandejaRoutes } from './modules/operacion/bandeja.routes.js';
 import type { BandejaRepository } from './modules/operacion/repositories/bandeja.repository.js';
 import { consultaRoutes } from './modules/consulta/consulta.routes.js';
 import type { ConsultaRepository } from './modules/consulta/repositories/consulta.repository.js';
+import type { Pool } from 'pg';
+
+import {
+  reportesRoutes
+} from './modules/operacion/reportes.routes.js';
 
 // ============================================
 // DEPENDENCIAS DE LA APLICACIÓN
@@ -114,6 +119,7 @@ type AppDependencies = AuthDependencies & {
   activaciones?: ActivacionRepository;
   bandeja?: BandejaRepository;
   consulta?: ConsultaRepository;
+  reportesPool?: Pool;
 };
 
 // ============================================
@@ -313,6 +319,11 @@ export async function buildApp(
       await api.register(consultaRoutes, {
         prefix: '/consulta',
         repository: auth?.consulta
+      });
+
+      await api.register(reportesRoutes, {
+        prefix: '/operacion',
+        pool: auth?.reportesPool
       });
 
     },

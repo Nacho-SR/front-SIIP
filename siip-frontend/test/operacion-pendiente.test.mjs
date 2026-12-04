@@ -101,28 +101,40 @@ test('las funciones de escritura rechazan cambios sin alterar valores, variables
   });
 });
 
-test('Seguimiento muestra validación deshabilitada para un periodo abierto y rechaza llamadas directas', async () => {
-  const { state, html } = await render(ReviewDetailView, state => {
-    state.expediente = expediente({ estado: 'Revisada', frecuencia: 'Anual', periodo: '2099' });
-  });
-  assert.match(state.avisoValidacion, /No se puede validar antes/);
-  const boton = html.match(/<button[^>]*>\s*Validar expediente\s*<\/button>/)?.[0];
-  assert.ok(boton);
-  assert.match(boton, /disabled/);
-  state.ejecutarAccion('validar');
-  assert.match(state.error, /Vista previa/);
-  assert.equal(state.expediente.estado, 'Revisada');
-  assert.equal(state.expediente.publicacion.valor, 7);
+
+test('Seguimiento bloquea validación abierta o sin conjunto calculable, incluso por llamada directa',async()=>{
+  for(const [puedeAprobar,estado] of [[false,'calculado'],[true,'incompleto'],[true,'no_disponible']]){
+    const {state,html}=await render(ReviewDetailView,s=>{
+      s.cargando=false;s.reporte={id:'1',creadoEn:'2026-11-01T12:00:00Z',periodoInicio:'2026-11-01',estado:'enviado',version:3,puedeObservar:true,puedeAprobar,valores:{'1':'8'},variables:[]};
+      s.previsualizacion={estado,valor:'8',semaforo:null,variablesFaltantes:[],aportaciones:[],versionesConjunto:{'1':3}};
+    });
+    assert.equal(state.puedeAprobar,false);
+    assert.match(html.match(/<button[^>]*>\s*Validar conjunto y publicar\s*<\/button>/)?.[0]??'',/disabled/);
+    api.defaults.adapter=async()=>assert.fail('No validar un conjunto abierto o incompleto');
+    await state.revisar('aprobar');assert.equal(state.reporte.estado,'enviado');
+  }
+});
+test('observar exige motivo y envía la versión que el revisor comprobó',async()=>{
+  const {state}=await render(ReviewDetailView,s=>{s.cargando=false;s.reporte={id:'1',creadoEn:'2026-11-01T12:00:00Z',periodoInicio:'2026-11-01',estado:'enviado',version:3,puedeObservar:true,puedeAprobar:false,valores:{},variables:[]};});
+  await state.revisar('observar');assert.match(state.error,/obligatorio/);
+  let body;
+  api.defaults.adapter=async config=>{body=JSON.parse(config.data);return {status:200,data:{id:'1',estado:'observado',mensaje:'Observado'},headers:{},config};};
+  state.motivo='Revisar cifra';await state.revisar('observar');
+  assert.equal(body.version,3);assert.equal(body.motivo,'Revisar cifra');assert.equal(state.reporte.estado,'observado');
 });
 
-test('una advertencia metodológica no habilita validar ni se presenta como gris por incumplimiento', async () => {
-  const { state, html } = await render(ReviewDetailView, state => {
-    state.expediente = expediente({ indicadorClave: 'SIIP.08.F52.002', estado: 'Revisada', frecuencia: 'Anual', periodo: '2025' });
+test('validar envía el vector del conjunto y consulta solo su corte cerrado',async()=>{
+  await router.replace('/seguimiento/1');
+  const {state}=await render(ReviewDetailView,s=>{
+    s.cargando=false;s.reporte={id:'1',indicadorId:'5',creadoEn:'2026-11-02T12:00:00Z',periodoInicio:'2026-11-01',periodoFin:'2026-11-30',fechaServidor:'2026-12-04',estado:'enviado',version:3,puedeObservar:true,puedeAprobar:true,valores:{},variables:[]};
+    s.previsualizacion={estado:'calculado',valor:'75',semaforo:'amarillo',variablesFaltantes:[],aportaciones:[],versionesConjunto:{'1':3,'2':4}};
   });
-  assert.match(state.avisoValidacion, /metodología presenta advertencias/);
-  assert.equal(state.evaluacion.color, 'sin-color');
-  assert.match(html, /Los datos y cálculos son ejemplos locales/);
-  assert.match(html.match(/<button[^>]*>\s*Validar expediente\s*<\/button>/)[0], /disabled/);
+  const requests=[];
+  api.defaults.adapter=async config=>{requests.push(config);return {status:200,data:config.method==='post'?{id:'1',estado:'aprobado',mensaje:'Conjunto publicado',resultadoPublicado:true}:{resultados:[]},headers:{},config};};
+  assert.equal(state.puedeAprobar,true);await state.revisar('aprobar');
+  assert.deepEqual(JSON.parse(requests[0].data).versionesConjunto,{'1':3,'2':4});
+  assert.equal(JSON.parse(requests[0].data).version,3);assert.equal(requests[1].params.corte,'2026-11');
+  assert.equal(state.reporte.estado,'aprobado');assert.equal(state.puedeAprobar,false);
 });
 
 function clasificaciones(state, indicadores) {

@@ -361,3 +361,11 @@ asignaciones, fecha explícita desde el siguiente periodo completo y registro
 histórico auditado. Se integran las rutas de metodología/variables de DEC-044
 sin cambiar los CRUD actuales. Requiere SQL 007 y SQL 008 autorizado; no habilita
 Captura ni publicaciones. Ver Documentacion/activacion-indicadores.md.
+
+## Correcciones de Operación en tona-front (04/12/2026)
+
+Captura propia, revisión y publicación conjunta usan SQL 011/012 y las versiones
+conservadas por periodo; no se aplican automáticamente. Contratos, pruebas y
+pendientes en [Operación](src/modules/operacion/README.md). El bloqueo del plazo
+y las escrituras implementadas sustituyen las descripciones anteriores de vista
+previa; gris persistido y justificación PDF siguen pendientes.

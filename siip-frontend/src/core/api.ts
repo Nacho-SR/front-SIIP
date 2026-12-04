@@ -11,6 +11,7 @@ const api = axios.create({
   },
   timeout: 10000,
 });
+let redireccionLogin: Promise<unknown> | null = null;
 
 api.interceptors.request.use((config) => {
   const authStore = useAuthStore();
@@ -25,8 +26,8 @@ api.interceptors.response.use(
   (error) => {
     if (error.response?.status === 401 && error.response.data?.codigo !== 'CREDENCIALES_INVALIDAS') {
       useAuthStore().$reset();
-      if (router.currentRoute.value.name !== 'Login') {
-        void router.replace({ name: 'Login' });
+      if (router.currentRoute.value.name !== 'Login' && !redireccionLogin) {
+        redireccionLogin = router.replace({ name: 'Login' }).finally(() => { redireccionLogin = null; });
       }
     }
     return Promise.reject(error);

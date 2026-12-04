@@ -73,6 +73,16 @@ export function ultimoCorteCerrado(ahora = new Date()): string {
   return `${mes === 1 ? anio - 1 : anio}-${String(mes === 1 ? 12 : mes - 1).padStart(2, '0')}`;
 }
 
+export function inicioPeriodoEsperado(frecuencia: string, corte: string): string | null {
+  const esperado = periodoEsperado(frecuencia,corte);
+  if (!esperado) return null;
+  const partes = esperado.match(/^(\d{4})(?:-(T|S)(\d)|-(\d{2}))?$/);
+  if (!partes) return null;
+  const mes = partes[2] === 'T' ? (Number(partes[3])-1)*3+1
+    : partes[2] === 'S' ? (Number(partes[3])-1)*6+1 : Number(partes[4] ?? 1);
+  return `${partes[1]}-${String(mes).padStart(2,'0')}-01`;
+}
+
 // El corte representa el último día del mes, no la fecha de publicación.
 export function periodoEsperado(frecuencia: string, corte: string): string | null {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(corte)) return null;

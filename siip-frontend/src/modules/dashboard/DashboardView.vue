@@ -1,97 +1,115 @@
-
 <script setup lang="ts">
-import { computed } from 'vue';
-import {
-  agrupacionesTematicas,
-  resumenCatalogo
-} from './data/dashboard.data.ts';
-
-import AgrupacionesChart from '../dashboard/components/AgrupacionesChart.vue';
-import { ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
+import { useCatalogoEstadisticas } from './composables/useCatalogoEstadisticas';
+import { useAuthStore } from '../../store/auth.store';
+import AgrupacionesChart from '../dashboard/components/AgrupacionesChart.vue';
 
+interface AgrupacionEstadistica {
+  id: number;
+  nombre: string;
+  indicadores: number;
+}
 
 const router = useRouter();
-
-const abrirAnalisis = () => {
-  router.push({ name: 'AnalisisIndicadores' });
-};
-
-// null significa que se muestran todas las agrupaciones.
+const auth = useAuthStore();
+const {catalogo,cargando,error,cargarEstadisticas} = useCatalogoEstadisticas();
 const agrupacionSeleccionada = ref<number | null>(null);
 
-// Catálogo filtrado.
-const agrupacionesFiltradas = computed(() => {
-  if (agrupacionSeleccionada.value === null) {
-    return agrupacionesTematicas;
+function normalizarNombre(nombre: string): string {
+  return nombre.trim().replace(/^\d+[.\s-]*/, '').trim();
+}
+
+// La fuente es el catálogo del servidor; ningún número está fijado en el frontend.
+const agrupacionesTematicas = computed<AgrupacionEstadistica[]>(() => {
+  const conteos = new Map<string, number>();
+  for (const indicador of catalogo.value) {
+    const nombre = indicador.agrupacion?.trim() || 'Sin agrupación';
+    conteos.set(nombre, (conteos.get(nombre) ?? 0) + 1);
   }
 
-  return agrupacionesTematicas.filter(
-    agrupacion =>
-      agrupacion.id === agrupacionSeleccionada.value
-  );
+  const nombres = [...conteos.keys()].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
+  const utilizados = new Set<number>();
+  return nombres.map((original, indice) => {
+    const prefijo = original.match(/^(\d+)[.\s-]/)?.[1];
+    let id = prefijo ? Number(prefijo) : indice + 1;
+    while (utilizados.has(id)) id++;
+    utilizados.add(id);
+    return {
+      id,
+      nombre: normalizarNombre(original) || original,
+      indicadores: conteos.get(original) ?? 0
+    };
+  });
 });
 
-// Total de indicadores de la selección.
-const totalFiltrado = computed(() =>
-  agrupacionesFiltradas.value.reduce(
-    (total, agrupacion) => total + agrupacion.indicadores,
-    0
-  )
+const agrupacionesFiltradas = computed(() =>
+  agrupacionSeleccionada.value === null
+    ? agrupacionesTematicas.value
+    : agrupacionesTematicas.value.filter(a => a.id === agrupacionSeleccionada.value)
 );
 
-// Limpiar filtros.
-const limpiarFiltros = () => {
-  agrupacionSeleccionada.value = null;
-};
+watch(agrupacionesTematicas, nuevas => {
+  if (agrupacionSeleccionada.value !== null &&
+      !nuevas.some(a => a.id === agrupacionSeleccionada.value)) {
+    agrupacionSeleccionada.value = null;
+  }
+});
 
-// Abrir el módulo de consulta existente.
-const irAConsulta = () => {
-  router.push({ name: 'Consulta' });
-};
-
-
-// Tarjetas de resumen del catálogo
-const tarjetas = [
+const totalIndicadores = computed(() => catalogo.value.length);
+const totalFiltrado = computed(() =>
+  agrupacionesFiltradas.value.reduce((total, a) => total + a.indicadores, 0)
+);
+const totalFamilias = computed(() => {
+  const familias = new Set<string>();
+  for (const indicador of catalogo.value) {
+    const agrupacion = indicador.agrupacion?.trim() || 'Sin agrupación';
+    const familia = indicador.familia?.trim();
+    if (familia) familias.add(`${agrupacion}::${familia}`);
+  }
+  return familias.size;
+});
+const totalActivos = computed(() => catalogo.value.filter(i => i.activo === true).length);
+const tarjetas = computed(() => [
   {
     titulo: 'Indicadores registrados',
-    valor: resumenCatalogo.indicadores,
-    descripcion: 'Catálogo de la fase actual',
+    valor: totalIndicadores.value,
+    descripcion: 'Indicadores disponibles en el catálogo',
     unidad: 'indicadores'
   },
   {
     titulo: 'Agrupaciones temáticas',
-    valor: resumenCatalogo.agrupaciones,
-    descripcion: 'Áreas estratégicas de análisis',
+    valor: agrupacionesTematicas.value.length,
+    descripcion: 'Agrupaciones representadas en el catálogo',
     unidad: 'agrupaciones'
   },
   {
     titulo: 'Familias de indicadores',
-    valor: resumenCatalogo.familias,
-    descripcion: 'Clasificación del catálogo',
+    valor: totalFamilias.value,
+    descripcion: 'Familias representadas en el catálogo',
     unidad: 'familias'
   },
   {
-    titulo: 'Ámbito de captura',
-    valor: resumenCatalogo.ambitoCaptura,
-    descripcion: 'Alcance operativo de esta fase',
-    unidad: ''
+    titulo: 'Indicadores activos',
+    valor: totalActivos.value,
+    descripcion: 'Indicadores habilitados para operar',
+    unidad: 'activos'
   }
-];
+]);
 
-// Total calculado a partir de las agrupaciones
-const totalIndicadores = computed(() =>
-  agrupacionesTematicas.reduce(
-    (total, agrupacion) => total + agrupacion.indicadores,
-    0
-  )
-);
+function porcentajeAgrupacion(cantidad: number): number {
+  return totalIndicadores.value > 0 ? (cantidad / totalIndicadores.value) * 100 : 0;
+}
 
-// Proporción de cada agrupación dentro del catálogo
-const porcentajeAgrupacion = (cantidad: number): number => {
-  if (totalIndicadores.value === 0) return 0;
-  return (cantidad / totalIndicadores.value) * 100;
-};
+function limpiarFiltros() {
+  agrupacionSeleccionada.value = null;
+}
+function irAConsulta() {
+  void router.push({ name: 'Consulta' });
+}
+function abrirAnalisis() {
+  void router.push({ name: 'AnalisisIndicadores' });
+}
 </script>
 
 <template>
@@ -114,13 +132,13 @@ const porcentajeAgrupacion = (cantidad: number): number => {
 
       <div class="dashboard-period">
         <span class="period-dot"></span>
-        Catálogo institucional
+        Catálogo institucional · actualizado desde el servidor
       </div>
     </section>
 
     
 <!-- Filtros del catálogo -->
-<section class="dashboard-filters">
+<section v-if="!cargando && !error && auth.user" class="dashboard-filters">
   <div class="filters-heading">
     <div>
       <span class="section-eyebrow">
@@ -190,8 +208,22 @@ const porcentajeAgrupacion = (cantidad: number): number => {
 </section>
 
 
+    <div v-if="cargando" class="dashboard-state" role="status">
+      Actualizando estadísticas del catálogo…
+    </div>
+    <div v-else-if="error" class="dashboard-state error" role="alert">
+      <p>{{ error }}</p>
+      <button type="button" class="filter-consulta" @click="cargarEstadisticas">Reintentar</button>
+    </div>
+    <div v-else-if="!auth.user" class="dashboard-state" role="status">
+      Inicia sesión para consultar las estadísticas.
+    </div>
+    <div v-else-if="totalIndicadores === 0" class="dashboard-state" role="status">
+      No hay indicadores disponibles para tu perfil en el catálogo.
+    </div>
+
     <!-- Tarjetas estadísticas -->
-    <section class="stats-grid">
+    <section v-if="!cargando && !error && auth.user" class="stats-grid">
       <article
         v-for="(tarjeta, index) in tarjetas"
         :key="tarjeta.titulo"
@@ -222,7 +254,7 @@ const porcentajeAgrupacion = (cantidad: number): number => {
     </section>
 
     <!-- Distribución temática -->
-    <section class="dashboard-panel">
+    <section v-if="!cargando && !error && auth.user" class="dashboard-panel">
       <div class="panel-header">
         <div>
           <span class="section-eyebrow">ESTRUCTURA DEL CATÁLOGO</span>
@@ -230,19 +262,19 @@ const porcentajeAgrupacion = (cantidad: number): number => {
           <h2>Indicadores por agrupación temática</h2>
 
           <p>
-            Distribución de los {{ totalFiltrado }} indicadores de la selección, según las ocho
-            indicadores incluidos en el anexo.
+            Distribución de los indicadores registrados entre las agrupaciones
+            temáticas de la selección actual.
           </p>
         </div>
 
         <span class="panel-counter">
-          8 agrupaciones
+          {{ agrupacionesTematicas.length }} agrupaciones
         </span>
       </div>
 
       <div class="themes-grid">
         <article
-          v-for="agrupacion in agrupacionesTematicas"
+          v-for="agrupacion in agrupacionesFiltradas"
           :key="agrupacion.id"
           class="theme-card"
         >
@@ -279,7 +311,7 @@ const porcentajeAgrupacion = (cantidad: number): number => {
 
     <!-- Gráficos de barras y dona -->
     
-<section class="seccion-graficas">
+<section v-if="!cargando && !error && auth.user" class="seccion-graficas">
   <div class="graficas-encabezado">
     <div>
       <span class="graficas-etiqueta">
@@ -309,10 +341,10 @@ const porcentajeAgrupacion = (cantidad: number): number => {
   />
 </section>
 
-    <p class="dashboard-note">
-      Fuente: Anexo 3_4 SIIP Sist, hoja IPSM.
-      Esta vista presenta cantidades del catálogo,
-      no resultados de desempeño municipal.
+    <p v-if="!cargando && !error && auth.user" class="dashboard-note">
+      Fuente: catálogo institucional registrado en el SIIP Salamanca.
+      Las cifras reflejan los indicadores disponibles para tu perfil y se actualizan
+      al consultar nuevamente la pantalla. No representan resultados de desempeño municipal.
     </p>
 
   </div>
@@ -729,4 +761,19 @@ const porcentajeAgrupacion = (cantidad: number): number => {
   }
 }
 
+
+.dashboard-state {
+  margin-bottom: 22px;
+  padding: 17px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--siip-radius-panel);
+  background: #fff;
+  color: var(--muted);
+  font-size: 14px;
+}
+.dashboard-state.error {
+  border-color: #eac3cc;
+  color: #9a2c44;
+}
+.dashboard-state.error p { margin: 0 0 12px; }
 </style>

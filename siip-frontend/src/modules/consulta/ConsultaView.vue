@@ -1,14 +1,34 @@
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import {
+  computed,
+  onMounted,
+  onUnmounted,
+  ref,
+  watch
+} from 'vue';
 import axios from 'axios';
 import api from '../../core/api';
 import { useAuthStore } from '../../store/auth.store';
 import FichaTecnicaModal from './components/FichaTecnicaModal.vue';
-import type { CatalogoConsulta, FichaConsulta } from './data/consulta.types';
-import {
-  periodoEsperado, ultimoCorteCerrado, type ColorSemaforo,
-} from './data/consulta';
+import type {
+  CatalogoConsulta,
+  FichaConsulta
+} from './data/consulta.types';
+import { inicioPeriodoEsperado, ultimoCorteCerrado, type ColorSemaforo } from './data/consulta';
+
+interface ResultadoOficial {
+  indicadorId: string;
+  indicadorClave: string;
+  indicadorNombre: string;
+  periodoInicio: string;
+  metodologiaVersion: number;
+  valor: string | null;
+  semaforo: 'verde' | 'amarillo' | 'rojo' | null;
+  motivo: string | null;
+  calculadoEn: string;
+  versionPublicacion?: string;
+}
 
 interface IndicadorConsulta extends FichaConsulta {
   semaforo: ColorSemaforo | null;
@@ -20,148 +40,456 @@ interface IndicadorConsulta extends FichaConsulta {
   versionRegla: string | null;
 }
 
+interface Conteos {
+  verde: number;
+  amarillo: number;
+  rojo: number;
+  gris: number;
+  sinColor: number;
+}
+
 const auth = useAuthStore();
+
 const indicadoresCatalogo = ref<FichaConsulta[]>([]);
+const resultadosOficiales = ref<ResultadoOficial[]>([]);
 const cargando = ref(true);
 const error = ref('');
-const identidad = computed(() => `${auth.user?.id}:${auth.user?.rol}:${auth.user?.dependencia_id}`);
+const errorResultados = ref('');
+
+const identidad = computed(() =>
+  `${auth.user?.id}:${auth.user?.rol}:${auth.user?.dependencia_id}`
+);
+
 const filtros = ref({
-  busqueda: '', tipologia: 'Todas', ambito: 'Todos', desagregacion: 'Todas', semaforo: 'Todos',
+  busqueda: '',
+  tipologia: 'Todas',
+  ambito: 'Todos',
+  desagregacion: 'Todas',
+  semaforo: 'Todos'
 });
+
+// ==========================================
+// PERÍODOS
+// ==========================================
+
 const corteMaximo = ref(ultimoCorteCerrado());
 const periodoElegido = ref(corteMaximo.value);
-const periodoActivo = computed(() => periodoEsperado('mensual', periodoElegido.value)
+const periodoActivo = computed(() => /^\d{4}-(0[1-9]|1[0-2])$/.test(periodoElegido.value)
   && periodoElegido.value <= corteMaximo.value ? periodoElegido.value : '');
+
+// ==========================================
+// FICHA TÉCNICA
+// ==========================================
+
 const gruposAbiertos = ref<string[]>([]);
 const claveFichaSeleccionada = ref<string | null>(null);
-const fichaSeleccionada = computed(() => indicadores.value.find(indicador =>
-  indicador.clave === claveFichaSeleccionada.value) ?? null);
+
+const fichaSeleccionada = computed(() =>
+  indicadores.value.find(
+    indicador =>
+      indicador.clave === claveFichaSeleccionada.value
+  ) ?? null
+);
 
 function abrirFicha(indicador: IndicadorConsulta) {
   claveFichaSeleccionada.value = indicador.clave;
 }
+
 function cerrarFicha() {
   claveFichaSeleccionada.value = null;
 }
 
+// ==========================================
+// CONSULTAR CATÁLOGO Y RESULTADOS OFICIALES
+// ==========================================
+
 let solicitud = 0;
 let controlador: AbortController | undefined;
+
+function detalleError(causa: unknown): string {
+  if (
+    axios.isAxiosError(causa) &&
+    typeof causa.response?.data?.detail === 'string'
+  ) {
+    return causa.response.data.detail;
+  }
+
+  return causa instanceof Error
+    ? causa.message
+    : 'No se pudo consultar el servidor.';
+}
+
 async function cargarCatalogo() {
   const actual = ++solicitud;
+  const sesion = identidad.value;
+
   controlador?.abort();
   controlador = new AbortController();
+
   indicadoresCatalogo.value = [];
+  resultadosOficiales.value = [];
   cerrarFicha();
+
   error.value = '';
+  errorResultados.value = '';
   cargando.value = Boolean(auth.user);
-  if (!auth.user) return;
-  const sesion = identidad.value;
+
+  if (!auth.user) {
+    cargando.value = false;
+    return;
+  }
+
   corteMaximo.value = ultimoCorteCerrado();
+
+  if (periodoElegido.value > corteMaximo.value) {
+    periodoElegido.value = corteMaximo.value;
+  }
+
   try {
-    const { data } = await api.get<CatalogoConsulta>('/consulta/indicadores', { signal: controlador.signal });
-    if (!Array.isArray(data.indicadores)) throw new Error('Catálogo inválido');
-    if (actual === solicitud && sesion === identidad.value) indicadoresCatalogo.value = data.indicadores;
-  } catch (err) {
-    if (actual === solicitud && sesion === identidad.value && !axios.isCancel(err)) {
-      error.value = axios.isAxiosError(err) && typeof err.response?.data?.detail === 'string'
-        ? err.response.data.detail : 'No se pudo cargar el catálogo. Intenta de nuevo.';
+    const [catalogo, publicaciones] =
+      await Promise.allSettled([
+        api.get<CatalogoConsulta>(
+          '/consulta/indicadores',
+          { signal: controlador.signal }
+        ),
+        api.get<{ resultados: ResultadoOficial[] }>(
+          '/operacion/resultados',
+          { signal: controlador.signal, params: { corte: periodoActivo.value || undefined } }
+        )
+      ]);
+
+    if (
+      actual !== solicitud ||
+      sesion !== identidad.value
+    ) return;
+
+    if (catalogo.status === 'rejected') {
+      throw catalogo.reason;
+    }
+
+    if (!Array.isArray(catalogo.value.data.indicadores)) {
+      throw new Error('Catálogo inválido.');
+    }
+
+    indicadoresCatalogo.value =
+      catalogo.value.data.indicadores;
+
+    if (publicaciones.status === 'rejected') {
+      if (!axios.isCancel(publicaciones.reason)) {
+        errorResultados.value =
+          detalleError(publicaciones.reason);
+      }
+    } else if (
+      !Array.isArray(publicaciones.value.data.resultados)
+    ) {
+      errorResultados.value =
+        'La respuesta de resultados oficiales no es válida.';
+    } else {
+      resultadosOficiales.value =
+        publicaciones.value.data.resultados;
+    }
+  } catch (causa) {
+    if (
+      actual === solicitud &&
+      sesion === identidad.value &&
+      !axios.isCancel(causa)
+    ) {
+      error.value = detalleError(causa);
     }
   } finally {
-    if (actual === solicitud) cargando.value = false;
+    if (actual === solicitud) {
+      cargando.value = false;
+    }
   }
 }
+
 function actualizarAlVolver() {
-  if (document.visibilityState === 'visible') void cargarCatalogo();
+  if (document.visibilityState === 'visible') {
+    void cargarCatalogo();
+  }
 }
-watch(identidad, () => {
-  limpiarFiltros();
-  gruposAbiertos.value = [];
-  void cargarCatalogo();
-}, { flush: 'sync' });
+
+watch(
+  identidad,
+  () => {
+    limpiarFiltros();
+    gruposAbiertos.value = [];
+    void cargarCatalogo();
+  },
+  { flush: 'sync' }
+);
+
+watch(periodoElegido, () => { void cargarCatalogo(); });
+
 onMounted(() => {
   void cargarCatalogo();
+
   window.addEventListener('focus', cargarCatalogo);
-  document.addEventListener('visibilitychange', actualizarAlVolver);
+  document.addEventListener(
+    'visibilitychange',
+    actualizarAlVolver
+  );
 });
+
 onUnmounted(() => {
   ++solicitud;
   controlador?.abort();
+
   window.removeEventListener('focus', cargarCatalogo);
-  document.removeEventListener('visibilitychange', actualizarAlVolver);
+  document.removeEventListener(
+    'visibilitychange',
+    actualizarAlVolver
+  );
 });
 
-const indicadores = computed<IndicadorConsulta[]>(() => indicadoresCatalogo.value.map(indicador => {
-  const esperado = periodoEsperado(indicador.frecuencia, periodoActivo.value);
-  return {
-    ...indicador,
-    periodoEsperado: esperado,
-    valorValidado: null,
-    periodoValidado: null,
-    semaforo: null,
-    mensaje: 'Sin resultados publicados disponibles.',
-    versionPublicacion: null,
-    versionRegla: null,
-  };
-}));
+// ==========================================
+// VINCULAR RESULTADOS OFICIALES
+// ==========================================
 
-function opciones(campo: 'tipologia' | 'ambito' | 'desagregacion'): string[] {
-  return [...new Set(indicadoresCatalogo.value.map(indicador => indicador[campo]?.trim()).filter(Boolean))]
-    .sort((a, b) => a.localeCompare(b, 'es'));
+const resultadosPorClavePeriodo = computed(() => {
+  const mapa = new Map<string, ResultadoOficial>();
+
+  for (const resultado of resultadosOficiales.value) {
+    mapa.set(
+      `${resultado.indicadorClave}|${resultado.periodoInicio}`,
+      resultado
+    );
+  }
+
+  return mapa;
+});
+
+const indicadores = computed<IndicadorConsulta[]>(() =>
+  indicadoresCatalogo.value.map(indicador => {
+    const esperado = inicioPeriodoEsperado(
+      indicador.frecuencia,
+      periodoActivo.value
+    );
+
+    const publicado = esperado
+      ? resultadosPorClavePeriodo.value.get(
+          `${indicador.clave}|${esperado}`
+        )
+      : undefined;
+
+    const numero =
+      publicado?.valor != null &&
+      publicado.valor.trim() !== ''
+        ? Number(publicado.valor)
+        : null;
+
+    const valor =
+      numero !== null && Number.isFinite(numero)
+        ? numero
+        : null;
+
+    const semaforo: ColorSemaforo | null =
+      publicado?.semaforo ?? null;
+
+    return {
+      ...indicador,
+      periodoEsperado: esperado,
+      periodoValidado: publicado?.periodoInicio ?? null,
+      valorValidado: valor,
+      semaforo,
+      mensaje: publicado
+        ? publicado.motivo ||
+          (
+            semaforo
+              ? 'Resultado oficial aprobado y publicado.'
+              : 'Resultado oficial sin color asignado.'
+          )
+        : errorResultados.value
+          ? 'No se pudo verificar la publicación oficial.'
+          : 'Sin resultado oficial publicado para este período.',
+      versionPublicacion: publicado?.versionPublicacion ?? null,
+      versionRegla: publicado
+        ? String(publicado.metodologiaVersion)
+        : null
+    };
+  })
+);
+
+// ==========================================
+// FILTROS
+// ==========================================
+
+function opciones(
+  campo: 'tipologia' | 'ambito' | 'desagregacion'
+): string[] {
+  return [
+    ...new Set(
+      indicadoresCatalogo.value
+        .map(indicador => indicador[campo]?.trim())
+        .filter(Boolean)
+    )
+  ].sort((a, b) => a.localeCompare(b, 'es'));
 }
+
 function normalizar(texto: string): string {
-  return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  return texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
 }
-const indicadoresFiltrados = computed(() => indicadores.value.filter(indicador => {
-  const texto = normalizar([indicador.clave, indicador.nombre, indicador.agrupacion, indicador.familia].join(' '));
-  return texto.includes(normalizar(filtros.value.busqueda))
-    && (filtros.value.tipologia === 'Todas' || indicador.tipologia === filtros.value.tipologia)
-    && (filtros.value.ambito === 'Todos' || indicador.ambito === filtros.value.ambito)
-    && (filtros.value.desagregacion === 'Todas' || indicador.desagregacion === filtros.value.desagregacion)
-    && (filtros.value.semaforo === 'Todos' || (indicador.semaforo ?? 'sin_color') === filtros.value.semaforo);
-}));
+
+const indicadoresFiltrados = computed(() =>
+  indicadores.value.filter(indicador => {
+    const texto = normalizar([
+      indicador.clave,
+      indicador.nombre,
+      indicador.agrupacion,
+      indicador.familia
+    ].join(' '));
+
+    return (
+      texto.includes(normalizar(filtros.value.busqueda)) &&
+      (
+        filtros.value.tipologia === 'Todas' ||
+        indicador.tipologia === filtros.value.tipologia
+      ) &&
+      (
+        filtros.value.ambito === 'Todos' ||
+        indicador.ambito === filtros.value.ambito
+      ) &&
+      (
+        filtros.value.desagregacion === 'Todas' ||
+        indicador.desagregacion === filtros.value.desagregacion
+      ) &&
+      (
+        filtros.value.semaforo === 'Todos' ||
+        (
+          indicador.semaforo ?? 'sin_color'
+        ) === filtros.value.semaforo
+      )
+    );
+  })
+);
+
 function limpiarFiltros() {
-  filtros.value = { busqueda: '', tipologia: 'Todas', ambito: 'Todos', desagregacion: 'Todas', semaforo: 'Todos' };
+  filtros.value = {
+    busqueda: '',
+    tipologia: 'Todas',
+    ambito: 'Todos',
+    desagregacion: 'Todas',
+    semaforo: 'Todos'
+  };
 }
+
 function estaAbierto(nombre: string): boolean {
   return gruposAbiertos.value.includes(nombre);
 }
+
 function toggleAgrupacion(nombre: string) {
   gruposAbiertos.value = estaAbierto(nombre)
-    ? gruposAbiertos.value.filter(item => item !== nombre) : [...gruposAbiertos.value, nombre];
+    ? gruposAbiertos.value.filter(item => item !== nombre)
+    : [...gruposAbiertos.value, nombre];
+}
+
+// ==========================================
+// CONTEOS OFICIALES
+// ==========================================
+
+function contar(
+  lista: IndicadorConsulta[]
+): Conteos {
+  const conteo: Conteos = {
+    verde: 0,
+    amarillo: 0,
+    rojo: 0,
+    gris: 0,
+    sinColor: 0
+  };
+
+  for (const indicador of lista) {
+    if (indicador.semaforo === 'verde') {
+      conteo.verde++;
+    } else if (indicador.semaforo === 'amarillo') {
+      conteo.amarillo++;
+    } else if (indicador.semaforo === 'rojo') {
+      conteo.rojo++;
+    } else if (indicador.semaforo === 'gris') {
+      conteo.gris++;
+    } else {
+      conteo.sinColor++;
+    }
+  }
+
+  return conteo;
 }
 
 const agrupaciones = computed(() => {
-  const nombres = [...new Set(indicadores.value.map(indicador => indicador.agrupacion))]
-    .sort((a, b) => a.localeCompare(b, 'es'));
-  return nombres.map(nombreOriginal => {
-    const todos = indicadores.value.filter(indicador => indicador.agrupacion === nombreOriginal);
-    const visibles = indicadoresFiltrados.value.filter(indicador => indicador.agrupacion === nombreOriginal);
-    return {
-      clave: nombreOriginal.match(/^(\d+)[.\s-]*/)?.[1] ?? '',
-      nombre: nombreOriginal.replace(/^\d+[.\s-]*/, '').trim(),
-      nombreOriginal, indicadores: visibles, total: todos.length,
-      conteo: { verde: 0, amarillo: 0, rojo: 0, gris: 0, sinColor: todos.length },
-      expandido: estaAbierto(nombreOriginal),
-    };
-  }).filter(grupo => grupo.indicadores.length > 0);
-});
-const totalIndicadores = computed(() => indicadores.value.length);
-const totalVisibles = computed(() => indicadoresFiltrados.value.length);
-const alertasGenerales = computed(() => ({ verde: 0, amarillo: 0, rojo: 0, gris: 0, sinColor: indicadores.value.length }));
+  const nombres = [
+    ...new Set(
+      indicadores.value.map(
+        indicador => indicador.agrupacion
+      )
+    )
+  ].sort((a, b) => a.localeCompare(b, 'es'));
 
-function etiquetaSemaforo(color: ColorSemaforo | null): string {
-  return color === null ? 'Sin color publicado'
-    : { verde: 'Verde', amarillo: 'Amarillo', rojo: 'Rojo', gris: 'Gris · incumplimiento' }[color];
+  return nombres.map(nombreOriginal => {
+    const todos = indicadores.value.filter(
+      indicador =>
+        indicador.agrupacion === nombreOriginal
+    );
+
+    const visibles = indicadoresFiltrados.value.filter(
+      indicador =>
+        indicador.agrupacion === nombreOriginal
+    );
+
+    return {
+      clave:
+        nombreOriginal.match(/^(\d+)[.\s-]*/)?.[1] ?? '',
+      nombre: nombreOriginal
+        .replace(/^\d+[.\s-]*/, '')
+        .trim(),
+      nombreOriginal,
+      indicadores: visibles,
+      total: todos.length,
+      conteo: contar(todos),
+      expandido: estaAbierto(nombreOriginal)
+    };
+  }).filter(grupo =>
+    grupo.indicadores.length > 0
+  );
+});
+
+const totalIndicadores = computed(
+  () => indicadores.value.length
+);
+
+const totalVisibles = computed(
+  () => indicadoresFiltrados.value.length
+);
+
+const alertasGenerales = computed(() =>
+  contar(indicadores.value)
+);
+
+const totalPublicados = computed(() =>
+  indicadores.value.filter(
+    indicador => indicador.periodoValidado !== null
+  ).length
+);
+
+function etiquetaSemaforo(
+  color: ColorSemaforo | null
+): string {
+  if (color === null) return 'Sin color publicado';
+
+  return {
+    verde: 'Verde',
+    amarillo: 'Amarillo',
+    rojo: 'Rojo',
+    gris: 'Gris · incumplimiento'
+  }[color];
 }
 </script>
 
 <template>
   <div class="consulta" :aria-busy="cargando">
-
-    <!-- ======================================== -->
-    <!-- ENCABEZADO -->
-    <!-- ======================================== -->
-
     <header class="page-header">
       <div>
         <span class="eyebrow">
@@ -169,27 +497,26 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
         </span>
 
         <h1>
-          Consulta por agrupaciones temáticas e indicadores
+          Consulta por agrupaciones temáticas
+          e indicadores
         </h1>
 
         <p>
-          Consulta las fichas técnicas registradas en el SIIP Salamanca.
-          Las fichas sin activar también se identifican en el catálogo.
+          Consulta las fichas técnicas y los resultados
+          oficiales publicados en el SIIP Salamanca.
         </p>
       </div>
 
       <div class="total-general">
         <strong>{{ totalIndicadores }}</strong>
-        <span>Indicadores disponibles para tu perfil</span>
+        <span>
+          Indicadores disponibles para tu perfil
+        </span>
       </div>
     </header>
 
-    <!-- ======================================== -->
-    <!-- RESUMEN DE SEMÁFOROS -->
-    <!-- ======================================== -->
-
+    <!-- RESUMEN GENERAL -->
     <section class="resumen-general">
-
       <div class="resumen-item verde">
         <span class="dot"></span>
         <strong>{{ alertasGenerales.verde }}</strong>
@@ -219,17 +546,11 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
         <strong>{{ alertasGenerales.sinColor }}</strong>
         <span>Sin color publicado</span>
       </div>
-
     </section>
 
-    <!-- ======================================== -->
     <!-- FILTROS -->
-    <!-- ======================================== -->
-
     <section class="filters-panel">
       <div class="filters">
-
-        <!-- BÚSQUEDA -->
         <label>
           Buscar indicador
 
@@ -240,15 +561,11 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
           />
         </label>
 
-        <!-- TIPOLOGÍA -->
         <label>
           Tipología
 
           <select v-model="filtros.tipologia">
-            <option value="Todas">
-              Todas
-            </option>
-
+            <option value="Todas">Todas</option>
             <option
               v-for="opcion in opciones('tipologia')"
               :key="opcion"
@@ -259,15 +576,11 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
           </select>
         </label>
 
-        <!-- ÁMBITO -->
         <label>
           Ámbito de desempeño
 
           <select v-model="filtros.ambito">
-            <option value="Todos">
-              Todos
-            </option>
-
+            <option value="Todos">Todos</option>
             <option
               v-for="opcion in opciones('ambito')"
               :key="opcion"
@@ -278,15 +591,11 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
           </select>
         </label>
 
-        <!-- TERRITORIO -->
         <label>
           Desagregación territorial
 
           <select v-model="filtros.desagregacion">
-            <option value="Todas">
-              Todas
-            </option>
-
+            <option value="Todas">Todas</option>
             <option
               v-for="opcion in opciones('desagregacion')"
               :key="opcion"
@@ -297,30 +606,29 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
           </select>
         </label>
 
-        <!-- SEMÁFORO -->
         <label>
           Semáforo
 
-          <select v-model="filtros.semaforo" disabled>
-            <option value="Todos">
-              Todos
-            </option>
-
+          <select v-model="filtros.semaforo">
+            <option value="Todos">Todos</option>
             <option value="verde">Verde</option>
             <option value="amarillo">Amarillo</option>
             <option value="rojo">Rojo</option>
-            <option value="gris">Gris · incumplimiento</option>
-            <option value="sin_color">Sin color publicado</option>
+            <option value="gris">
+              Gris · incumplimiento
+            </option>
+            <option value="sin_color">
+              Sin color publicado
+            </option>
           </select>
         </label>
 
-        <!-- CORTE MENSUAL CON FRECUENCIAS MIXTAS -->
         <label>
           Mes y año de corte
+
           <input
             v-model="periodoElegido"
             type="month"
-            disabled
             :max="corteMaximo"
             required
           />
@@ -333,14 +641,10 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
         >
           Limpiar filtros
         </button>
-
       </div>
     </section>
 
-    <!-- ======================================== -->
-    <!-- INDICADORES ENCONTRADOS -->
-    <!-- ======================================== -->
-
+    <!-- INFORMACIÓN DEL CORTE -->
     <div class="resultados-info">
       <div>
         Mostrando
@@ -353,7 +657,9 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
           v-if="periodoActivo"
           class="periodo-etiqueta"
         >
-          Referencia de calendario: {{ periodoActivo }} · America/Mexico_City
+          Corte seleccionado:
+          {{ periodoActivo }}
+          · America/Mexico_City
         </span>
       </div>
 
@@ -363,55 +669,123 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
         :disabled="cargando"
         @click="cargarCatalogo"
       >
-        {{ cargando ? 'Actualizando…' : 'Actualizar catálogo' }}
+        {{
+          cargando
+            ? 'Actualizando…'
+            : 'Actualizar catálogo'
+        }}
       </button>
     </div>
 
-    <p class="nota-metodologica" role="status">
-      Aún no hay resultados publicados disponibles para consulta. El valor y el semáforo
-      permanecerán vacíos; esto no indica incumplimiento.
-      Los filtros por corte y semáforo se habilitarán cuando haya publicaciones disponibles.
-      La referencia de calendario no determina si un indicador está obligado a entregar datos.
+    <p
+      v-if="errorResultados"
+      class="nota-metodologica"
+      role="alert"
+    >
+      No fue posible consultar los resultados oficiales:
+      {{ errorResultados }}.
+
+      El catálogo continúa disponible, pero no se
+      puede confirmar la situación de las publicaciones.
     </p>
-    <p v-if="cargando" class="nota-metodologica" role="status">Cargando el catálogo…</p>
-    <div v-else-if="error" class="nota-metodologica" role="alert">
+
+    <p
+      v-else-if="totalPublicados === 0"
+      class="nota-metodologica"
+      role="status"
+    >
+      No hay resultados oficiales disponibles
+      para el corte seleccionado.
+
+      Esto no significa incumplimiento ni genera
+      automáticamente un color rojo o gris.
+    </p>
+
+    <p
+      v-else
+      class="nota-metodologica"
+      role="status"
+    >
+      Se encontraron
+      <strong>{{ totalPublicados }}</strong>
+      indicadores con resultados oficiales publicados
+      para el corte seleccionado.
+    </p>
+
+    <p
+      v-if="cargando"
+      class="nota-metodologica"
+      role="status"
+    >
+      Cargando catálogo y resultados…
+    </p>
+
+    <div
+      v-else-if="error"
+      class="nota-metodologica"
+      role="alert"
+    >
       <p>{{ error }}</p>
-      <button type="button" class="actualizar-button" @click="cargarCatalogo">Reintentar</button>
+      <button
+        type="button"
+        class="actualizar-button"
+        @click="cargarCatalogo"
+      >
+        Reintentar
+      </button>
     </div>
-    <p v-else-if="!auth.user" class="nota-metodologica" role="alert">Inicia sesión para consultar el catálogo.</p>
-    <p v-else-if="totalIndicadores === 0" class="nota-metodologica" role="status">
-      {{ auth.isCapturista ? 'No hay indicadores asignados a tu dependencia.' : 'Todavía no hay indicadores registrados.' }}
-    </p>
-    <p v-if="!periodoActivo" role="alert" class="nota-metodologica">
-      Selecciona un mes cerrado, hasta {{ corteMaximo }}.
+
+    <p
+      v-else-if="!auth.user"
+      class="nota-metodologica"
+      role="alert"
+    >
+      Inicia sesión para consultar el catálogo.
     </p>
 
-    <!-- ======================================== -->
+    <p
+      v-else-if="totalIndicadores === 0"
+      class="nota-metodologica"
+      role="status"
+    >
+      {{
+        auth.isCapturista
+          ? 'No hay indicadores asignados a tu dependencia.'
+          : 'Todavía no hay indicadores registrados.'
+      }}
+    </p>
+
+    <p
+      v-if="!periodoActivo"
+      class="nota-metodologica"
+      role="alert"
+    >
+      Selecciona un mes válido hasta {{ corteMaximo }}.
+    </p>
+
     <!-- AGRUPACIONES TEMÁTICAS -->
-    <!-- ======================================== -->
-
-    <section v-if="!cargando && !error && auth.user && totalIndicadores > 0" class="grupos">
-
+    <section
+      v-if="
+        !cargando &&
+        !error &&
+        auth.user &&
+        totalIndicadores > 0
+      "
+      class="grupos"
+    >
       <article
         v-for="grupo in agrupaciones"
         :key="grupo.nombreOriginal"
         class="grupo"
       >
-
-        <!-- CABECERA -->
         <button
           type="button"
           class="grupo-header"
           :class="{ abierto: grupo.expandido }"
           :aria-expanded="grupo.expandido"
-          @click="
-            toggleAgrupacion(
-              grupo.nombreOriginal
-            )
-          "
+          @click="toggleAgrupacion(grupo.nombreOriginal)"
         >
           <div class="grupo-titulo">
-
             <span class="chevron">
               {{ grupo.expandido ? '⌄' : '›' }}
             </span>
@@ -429,16 +803,18 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
                 {{ grupo.total }} indicadores
               </small>
             </div>
-
           </div>
 
           <div class="grupo-derecha">
-
-            <span
-              class="grupo-semaforo sin-color"
-            >
+            <span class="grupo-semaforo sin-color">
               <span class="dot"></span>
-              Sin resultados publicados
+              {{
+                grupo.conteo.verde +
+                grupo.conteo.amarillo +
+                grupo.conteo.rojo +
+                grupo.conteo.gris
+              }}
+              con color oficial
             </span>
 
             <span class="grupo-conteo">
@@ -448,25 +824,24 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
               {{ grupo.conteo.gris }} gris ·
               {{ grupo.conteo.sinColor }} sin color
             </span>
-
           </div>
         </button>
 
-        <!-- AVISO DE ATENCIÓN -->
-        <div
-          class="grupo-alerta sin-color"
-        >
-          <span class="alerta-icono">
-            i
-          </span>
+        <div class="grupo-alerta sin-color">
+          <span class="alerta-icono">i</span>
 
           <span>
-            Las fichas están disponibles para consulta. No hay valores ni colores publicados disponibles.
-          </span>
+            {{ grupo.conteo.verde }} verde ·
+            {{ grupo.conteo.amarillo }} amarillo ·
+            {{ grupo.conteo.rojo }} rojo ·
+            {{ grupo.conteo.gris }} gris ·
+            {{ grupo.conteo.sinColor }} sin color oficial.
 
+            Este resumen es un conteo, no una
+            semaforización temática agregada.
+          </span>
         </div>
 
-        <!-- TABLA DE INDICADORES -->
         <div
           v-if="grupo.expandido"
           class="tabla-contenedor"
@@ -479,7 +854,7 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
                 <th>Tipología</th>
                 <th>Ámbito</th>
                 <th>Territorio</th>
-                <th>Periodo de referencia</th>
+                <th>Período de referencia</th>
                 <th>Valor</th>
                 <th>Semáforo</th>
                 <th>Ficha técnica</th>
@@ -487,17 +862,14 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
             </thead>
 
             <tbody>
-
               <tr
                 v-for="ind in grupo.indicadores"
                 :key="ind.clave"
               >
-                <!-- CLAVE -->
                 <td class="clave">
                   {{ ind.clave }}
                 </td>
 
-                <!-- NOMBRE -->
                 <td class="nombre">
                   <button
                     type="button"
@@ -508,52 +880,56 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
                   </button>
 
                   <small class="indicador-ayuda">
-                    {{ ind.activo ? 'Activado' : 'Sin activar' }} · Consultar ficha técnica
+                    {{
+                      ind.activo
+                        ? 'Activado'
+                        : 'Sin activar'
+                    }}
+                    · Consultar ficha técnica
                   </small>
                 </td>
 
-                <!-- TIPOLOGÍA -->
                 <td>
                   {{ ind.tipologia || '—' }}
                 </td>
 
-                <!-- ÁMBITO -->
                 <td>
                   {{ ind.ambito || '—' }}
                 </td>
 
-                <!-- TERRITORIO -->
                 <td>
                   {{ ind.desagregacion || '—' }}
                 </td>
 
-                <!-- PERIODO -->
                 <td class="periodo">
                   {{
-                    ind.periodoEsperado ?? 'Sin periodo definido'
+                    ind.periodoEsperado ??
+                    'Sin período definido'
                   }}
                 </td>
 
-                <td>{{ ind.valorValidado === null ? '—' : `${ind.valorValidado.toLocaleString('es-MX')} ${ind.unidad}` }}</td>
+                <td class="valor">
+                  {{
+                    ind.valorValidado === null
+                      ? '—'
+                      : `${ind.valorValidado.toLocaleString('es-MX')} ${ind.unidad}`
+                  }}
+                </td>
 
-                <!-- SEMÁFORO -->
                 <td>
                   <span
                     class="indicador-semaforo"
                     :class="ind.semaforo ?? 'sin-color'"
                   >
                     <span class="dot"></span>
-
-                    {{
-                      etiquetaSemaforo(
-                        ind.semaforo
-                      )
-                    }}
+                    {{ etiquetaSemaforo(ind.semaforo) }}
                   </span>
-                  <small class="indicador-ayuda">{{ ind.mensaje }}</small>
+
+                  <small class="indicador-ayuda">
+                    {{ ind.mensaje }}
+                  </small>
                 </td>
 
-                <!-- ABRIR FICHA -->
                 <td>
                   <button
                     type="button"
@@ -566,16 +942,12 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
                     Ver ficha ↗
                   </button>
                 </td>
-
               </tr>
-
             </tbody>
           </table>
         </div>
-
       </article>
 
-      <!-- SIN RESULTADOS -->
       <div
         v-if="agrupaciones.length === 0"
         class="sin-resultados"
@@ -597,12 +969,7 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
           Mostrar todos
         </button>
       </div>
-
     </section>
-
-    <!-- ======================================== -->
-    <!-- NOTA METODOLÓGICA -->
-    <!-- ======================================== -->
 
     <footer class="nota-metodologica">
       <strong>
@@ -610,30 +977,25 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
       </strong>
 
       <p>
-        Las fichas técnicas muestran la información
-        descriptiva de los indicadores contenida
-        en el catálogo SIIP.
+        Las fichas técnicas contienen la información
+        descriptiva de los indicadores del SIIP.
 
-        Una ficha registrada o activada no equivale a un resultado publicado.
-        La fórmula, línea base, meta y regla de semaforización son información documental;
-        su presencia no acredita que la configuración operativa esté autorizada.
+        Una ficha registrada o activada no equivale
+        a un resultado oficial publicado.
+
+        Los valores y semáforos mostrados proceden
+        exclusivamente de las publicaciones
+        del backend para el período seleccionado.
       </p>
     </footer>
-
   </div>
-
-  <!-- ======================================== -->
-  <!-- FICHA TÉCNICA DE TRES APARTADOS -->
-  <!-- ======================================== -->
 
   <FichaTecnicaModal
     v-if="fichaSeleccionada"
     :key="fichaSeleccionada.clave"
     :indicador="fichaSeleccionada"
     :semaforo="fichaSeleccionada.semaforo"
-    :periodo-validado="
-      fichaSeleccionada.periodoValidado
-    "
+    :periodo-validado="fichaSeleccionada.periodoValidado"
     :periodo-esperado="fichaSeleccionada.periodoEsperado"
     :valor-validado="fichaSeleccionada.valorValidado"
     :mensaje-estado="fichaSeleccionada.mensaje"
@@ -641,14 +1003,9 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
     :version-regla="fichaSeleccionada.versionRegla"
     @cerrar="cerrarFicha"
   />
-
 </template>
 
 <style scoped>
-.filters label:has(select:disabled),
-.filters label:has(input:disabled) {
-  color: #6b7280;
-}
 .consulta {
   --wine: #70273b;
   --deep: #431c2a;
@@ -661,10 +1018,6 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
   padding-bottom: 35px;
   color: #282c33;
 }
-
-/* ====================================== */
-/* ENCABEZADO */
-/* ====================================== */
 
 .page-header {
   display: flex;
@@ -700,7 +1053,7 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
   display: grid;
   justify-items: center;
   min-width: 135px;
-  padding: 16px 16px;
+  padding: 16px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: white;
@@ -716,14 +1069,9 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
   font-size: 13px;
 }
 
-/* ====================================== */
-/* RESUMEN GENERAL */
-/* ====================================== */
-
 .resumen-general {
   display: grid;
-  grid-template-columns:
-    repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 20px;
 }
@@ -733,7 +1081,6 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -786,10 +1133,6 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
   color: #245a81;
 }
 
-/* ====================================== */
-/* FILTROS */
-/* ====================================== */
-
 .filters-panel {
   padding: var(--siip-panel-padding);
   margin-bottom: 15px;
@@ -800,8 +1143,7 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
 
 .filters {
   display: grid;
-  grid-template-columns:
-    repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -820,9 +1162,31 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
   height: 42px;
 }
 
-/* ====================================== */
-/* INFORMACIÓN DE RESULTADOS */
-/* ====================================== */
+.clear-button,
+.actualizar-button,
+.ficha-button {
+  padding: 10px 14px;
+  border: 1px solid var(--gold);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--wine);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.clear-button:hover,
+.actualizar-button:hover,
+.ficha-button:hover {
+  background: #faf5f0;
+}
+
+.clear-button:disabled,
+.actualizar-button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
 
 .resultados-info {
   display: flex;
@@ -830,9 +1194,7 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
-
   margin-bottom: 15px;
-
   color: var(--muted);
   font-size: 13px;
 }
@@ -845,18 +1207,12 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
   display: inline-block;
   margin-left: 10px;
   padding: 4px 8px;
-
   border-radius: 7px;
   background: #f4ecee;
-
   color: var(--wine);
   font-size: 13px;
   font-weight: 750;
 }
-
-/* ====================================== */
-/* AGRUPACIONES */
-/* ====================================== */
 
 .grupos {
   display: grid;
@@ -868,7 +1224,6 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
   background: white;
   border: 1px solid var(--line);
   border-radius: 13px;
-
   box-shadow: 0 8px 22px #382c2608;
 }
 
@@ -876,21 +1231,15 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
   display: flex;
   align-items: center;
   justify-content: space-between;
-
   width: 100%;
   gap: 16px;
-  padding: 16px 16px;
-
+  padding: 16px;
   border: 0;
   background: white;
   color: var(--deep);
-
   text-align: left;
   cursor: pointer;
-
-  transition:
-    background .2s,
-    box-shadow .2s;
+  transition: background .2s, box-shadow .2s;
 }
 
 .grupo-header:hover {
@@ -904,9 +1253,7 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
     #8b3650
   );
   color: white;
-
-  box-shadow:
-    inset 0 1px #ffffff20;
+  box-shadow: inset 0 1px #ffffff20;
 }
 
 .grupo-titulo {
@@ -926,7 +1273,6 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
 .grupo-titulo small {
   display: block;
   margin-top: 5px;
-
   font-size: 13px;
   opacity: .8;
 }
@@ -951,106 +1297,40 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
   opacity: .8;
 }
 
-/* ====================================== */
-/* SEMÁFORO TEMÁTICO */
-/* ====================================== */
-
 .grupo-semaforo {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-
   padding: 8px 12px;
   border-radius: 20px;
-
   background: #f0f1f3;
   color: #606b78;
-
   font-size: 13px;
   font-weight: 800;
   white-space: nowrap;
 }
-
-.grupo-semaforo.verde {
-  background: #e8f5ed;
-  color: #217447;
-}
-
-.grupo-semaforo.amarillo {
-  background: #fff4d5;
-  color: #906821;
-}
-
-.grupo-semaforo.rojo {
-  background: #fde6e6;
-  color: #a62b2b;
-}
-
-.grupo-semaforo.gris {
-  background: #edf0f3;
-  color: #626e7a;
-}
-
-/* ====================================== */
-/* AVISO DE ATENCIÓN */
-/* ====================================== */
 
 .grupo-alerta {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-
   padding: 12px 16px;
-
   border-bottom: 1px solid var(--line);
-
   font-size: 13px;
   font-weight: 800;
-}
-
-.grupo-alerta small {
-  font-size: 13px;
-  font-weight: 600;
 }
 
 .alerta-icono {
   display: grid;
   place-items: center;
-
   width: 19px;
   height: 19px;
-
   border-radius: 50%;
   border: 1px solid currentColor;
-
   font-size: 13px;
   font-weight: 900;
 }
-
-.grupo-alerta.verde {
-  color: #217447;
-  background: #edf8f1;
-}
-
-.grupo-alerta.amarillo {
-  color: #89651a;
-  background: #fff7e3;
-}
-
-.grupo-alerta.rojo {
-  color: #a62b2b;
-  background: #fff0f0;
-}
-
-.grupo-alerta.gris {
-  color: #5d6874;
-  background: #f3f5f7;
-}
-
-/* ====================================== */
-/* TABLA DE INDICADORES */
-/* ====================================== */
 
 .tabla-contenedor {
   overflow-x: auto;
@@ -1059,16 +1339,14 @@ function etiquetaSemaforo(color: ColorSemaforo | null): string {
 table {
   width: 100%;
   min-width: 1070px;
-
   border-collapse: collapse;
   text-align: left;
 }
 
 th,
 td {
-  padding: 12px 12px;
+  padding: 12px;
   border-bottom: 1px solid #eeeae6;
-
   font-size: 13px;
   vertical-align: middle;
 }
@@ -1076,10 +1354,7 @@ td {
 th {
   background: #faf9f7;
   color: #67707a;
-
-  font-size: 13px;
   font-weight: 800;
-
   text-transform: uppercase;
   letter-spacing: .03em;
 }
@@ -1107,24 +1382,23 @@ td.periodo {
   white-space: nowrap;
 }
 
-/* ====================================== */
-/* ENLACE A FICHA TÉCNICA */
-/* ====================================== */
+td.valor {
+  font-weight: 800;
+  color: var(--wine);
+  white-space: nowrap;
+}
 
 .indicador-enlace {
   min-height: var(--siip-control-height);
   padding: 0;
   border: 0;
   background: transparent;
-
   color: var(--wine);
   font: inherit;
   font-weight: 800;
   line-height: 1.6;
-
   text-align: left;
   cursor: pointer;
-
   transition: color .2s;
 }
 
@@ -1136,27 +1410,21 @@ td.periodo {
 .indicador-ayuda {
   display: block;
   margin-top: 5px;
-
   color: #929098;
   font-size: 13px;
+  line-height: 1.5;
 }
 
 .ficha-button {
   white-space: nowrap;
 }
 
-/* ====================================== */
-/* SEMÁFORO INDIVIDUAL */
-/* ====================================== */
-
 .indicador-semaforo {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-
-  padding: 8px 8px;
+  padding: 8px;
   border-radius: 20px;
-
   font-size: 13px;
   font-weight: 800;
   white-space: nowrap;
@@ -1188,23 +1456,15 @@ td.periodo {
   flex-basis: 10px;
 }
 
-/* ====================================== */
-/* SIN RESULTADOS */
-/* ====================================== */
-
 .sin-resultados {
   display: grid;
   justify-items: center;
   gap: 8px;
-
   padding: 32px;
-
   border: 1px solid var(--line);
   border-radius: 12px;
-
   background: white;
   color: var(--muted);
-
   text-align: center;
   font-size: 13px;
 }
@@ -1214,53 +1474,34 @@ td.periodo {
   font-size: 15px;
 }
 
-.sin-resultados p {
-  margin: 0;
-  line-height: 1.7;
-}
-
-/* ====================================== */
-/* NOTA METODOLÓGICA */
-/* ====================================== */
-
 .nota-metodologica {
   margin: 24px 0;
-  padding: 16px 16px;
-
+  padding: 16px;
   border-left: 4px solid var(--wine);
   border-radius: 0 10px 10px 0;
-
   background: #faf8f5;
-}
-
-.nota-metodologica strong {
-  color: var(--wine);
-  font-size: 13px;
-}
-
-.nota-metodologica p {
-  margin: 8px 0 0;
-
   color: #6c6a70;
   font-size: 13px;
   line-height: 1.8;
 }
 
-/* ====================================== */
-/* RESPONSIVE */
-/* ====================================== */
+.nota-metodologica strong {
+  color: var(--wine);
+}
+
+.nota-metodologica p {
+  margin: 8px 0 0;
+}
 
 @media (max-width: 1150px) {
   .filters {
-    grid-template-columns:
-      repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 800px) {
   .resumen-general {
-    grid-template-columns:
-      repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .grupo-header {
@@ -1289,10 +1530,6 @@ td.periodo {
 
   .grupo-header {
     padding: 12px;
-  }
-
-  .grupo-alerta {
-    padding: 8px 12px;
   }
 
   .periodo-etiqueta {

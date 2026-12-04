@@ -36,6 +36,28 @@ Este repositorio corresponde al **Sistema Integrado de Indicadores de Planeació
 - Mantén secretos, contraseñas, tokens y archivos `.env` fuera del control de versiones.
 - SQL: pasa valores externos mediante parámetros de `pg` (`$1`, `$2`, etc.). Los identificadores dinámicos solo pueden proceder de constantes/listas cerradas del backend; nunca de claves, nombres o fragmentos enviados por HTTP. Mantener `test/sql-seguridad.test.mjs` sin conectarlo a una BD real.
 
+## Correcciones de compatibilidad en tona-front — 04/12/2026
+
+- Se conserva DEC-045: activación desde siguiente periodo completo. Captura y
+  correcciones solo dentro del periodo, último día incluido; validación después.
+  El usuario confirmó mantener bloqueadas cifras observadas después del cierre
+  hasta definir autorización/plazo. Motivo y envío original permanecen visibles.
+- Reportes nuevos fijan metodología; aprobación conjunta transaccional con versiones
+  de todas las aportaciones; auditoría conserva snapshots anterior/nuevo. Captura
+  lee únicamente sus envíos y variables; resultados propios por asignación.
+  Consulta/Estadísticas/Análisis usan catálogo autorizado. Listados paginados y
+  resultados por corte cerrado, sin respaldo JSON/sessionStorage.
+- SQL 011 y 012 probados y aplicados el 04/12/2026 con autorización del usuario
+  solo en SIIP local, localhost:5432/public. Tablas operativas vacías; seis cuentas,
+  67 indicadores, 10 variables, cinco metodologías, una activación y 97 eventos
+  de configuración conservados. Esquema temporal eliminado. No inferir
+  metodologías históricas ni aplicar en otros entornos sin autorización concreta. Registros anteriores sin vínculo requieren conciliación.
+  Esto no implementa gris persistido, justificación PDF, reglas aún incompatibles
+  ni corrección de publicaciones. Revisión en navegador con datos sintéticos
+  de Captura, Revisión, Consulta y Administrador a 1440/390 px, sin envíos reales:
+  valores conservados al actualizar, revisión conjunta, catálogos API y tabla móvil
+  comprobados. Ver README de Operación y pruebas de reportes.
+
 ## Integración visual en develop — 09/11/2026
 
 - Revisión visual 30/11/2026 con Taste solicitada por el usuario: controles y

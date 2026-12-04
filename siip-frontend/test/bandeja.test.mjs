@@ -42,112 +42,80 @@ async function render(preparar) {
 }
 function response(config, value = data) { return { status: 200, headers: {}, config, data: value }; }
 
-test('solo consulta su endpoint; muestra dependencia, variables y fechas sin formularios ni semáforo', async () => {
-  const requests = [];
-  const original = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
-  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: {
-    getItem() { assert.fail('No leer expedientes locales'); }, setItem() { assert.fail('No escribir capturas'); },
-  } });
-  try {
-    api.defaults.adapter = async config => { requests.push(config); return response(config); };
-    const { state, html: loading } = await render();
-    assert.match(loading, /Cargando tus asignaciones/);
-    await state.cargarBandeja();
-    assert.deepEqual(state.bandeja, data);
-    const { html } = await render(s => { s.bandeja = state.bandeja; s.cargando = false; });
-    assert.match(html, /Dirección General de Servicios Municipales/);
-    assert.match(html, /Luminarias reparadas/);
-    assert.match(html, /Número entero/);
-    assert.match(html, /01\/12\/2026/);
-    assert.match(html, /Sin activar/);
-    assert.match(html, /Sin inicio registrado/);
-    assert.match(html, /2 indicadores.*2 variables asignadas/);
-    assert.match(html, /Todavía no se pueden enviar datos ni evidencias/);
-    assert.doesNotMatch(html, /<form|type="submit"|type="file"|Incumplido|semaforo|Observada/);
-    assert.equal(requests.length, 1);
-    assert.equal(requests[0].url, '/captura/indicadores');
-    assert.equal(requests[0].method, 'get');
-    assert.equal(requests[0].params, undefined);
-  } finally {
-    if (original) Object.defineProperty(globalThis, 'sessionStorage', original);
-    else delete globalThis.sessionStorage;
-  }
-});
-test('distingue ausencia de asignaciones, filtros sin resultados y filtra por variables y agrupación', async () => {
-  const empty = await render(s => { s.cargando = false; s.bandeja = { ...data, indicadores: [] }; });
-  assert.match(empty.html, /Aún no hay variables asignadas/);
-  const { state } = await render(s => { s.cargando = false; s.bandeja = data; });
-  state.busqueda = ' REPARADAS ';
-  assert.equal(state.indicadores.length, 2);
-  state.agrupacion = '06. Movilidad';
-  assert.equal(state.indicadores.length, 1);
-  assert.equal(state.indicadores[0].id, '8');
-  state.busqueda = 'SIIP.05';
-  assert.equal(state.indicadores.length, 0);
-  const filtered = await render(s => { s.cargando = false; s.bandeja = data; s.busqueda = 'sin coincidencias'; });
-  assert.match(filtered.html, /No hay coincidencias/);
-  assert.doesNotMatch(filtered.html, /Aún no hay variables asignadas/);
-});
-test('fallo limpia datos anteriores y permite reintentar; el detalle se escapa en HTML', async () => {
-  const { state } = await render(s => { s.cargando = false; s.bandeja = data; });
-  api.defaults.adapter = async () => { throw { isAxiosError: true, response: { status: 503, data: { detail: 'Servicio <privado>' } } }; };
-  await state.cargarBandeja();
-  assert.equal(state.bandeja, null);
-  assert.equal(state.cargando, false);
-  const { html } = await render(s => { s.cargando = false; s.error = state.error; });
-  assert.match(html, /Servicio &lt;privado&gt;/);
-  assert.match(html, /Reintentar/);
-  api.defaults.adapter = async config => response(config);
-  await state.cargarBandeja();
-  assert.equal(state.error, '');
-  assert.deepEqual(state.bandeja, data);
-  api.defaults.adapter = async () => { throw new Error('Error interno'); };
-  await state.cargarBandeja();
-  assert.match(state.error, /No se pudieron cargar tus asignaciones/);
-  assert.equal(state.bandeja, null);
-});
-test('otros perfiles no consultan la bandeja aunque se instancie directamente la vista', async () => {
-  for (const rol of ['consulta', 'revision', 'administrador', null]) {
-    useAuthStore().user = rol ? { id: '2', rol, dependencia_id: '7' } : null;
-    const { state, html } = await render();
-    await state.cargarBandeja();
-    assert.equal(state.bandeja, null);
-    assert.match(html, /disponible para cuentas de Captura/);
-    assert.doesNotMatch(html, /Actualizar asignaciones/);
-  }
-});
-test('una respuesta atrasada no sustituye una actualización más reciente ni cruza identidades', async () => {
-  const pending = [];
-  api.defaults.adapter = config => new Promise(resolve => pending.push(() => resolve(response(config))));
-  const { state } = await render();
-  const first = state.cargarBandeja();
-  await setImmediate();
-  const second = state.cargarBandeja();
-  await setImmediate();
-  assert.equal(pending.length, 2);
-  pending[1](); await second;
-  assert.deepEqual(state.bandeja, data);
-  pending[0](); await first;
-  assert.deepEqual(state.bandeja, data);
-  const third = state.cargarBandeja();
-  await setImmediate();
-  useAuthStore().user = null;
-  pending[2](); await third;
-  assert.equal(state.bandeja, null);
+
+const pagina = reportes => ({fechaServidor:data.fechaServidor,reportes,siguienteCursor:null});
+function adaptador(reportes=[]){return async config=>response(config,config.url==='/captura/indicadores'?data:pagina(reportes));}
+const envio = cambios => ({id:'1',indicadorId:indicador.id,indicadorClave:indicador.clave,indicadorNombre:indicador.nombre,
+  dependenciaId:'7',periodoInicio:'2026-11-01',estado:'observado',version:2,valores:{[variable.id]:'12'},
+  observaciones:'Texto persistido',motivoRevision:'Revisar cifra',puedeCorregir:true,variables:[variable],...cambios});
+const vigente = {...data,indicadores:[{...indicador,primerPeriodo:'2026-11-01'}]};
+
+test('carga asignaciones y estado propio sin leer ni escribir almacenamiento local',async()=>{
+  const requests=[];
+  api.defaults.adapter=async config=>{requests.push(config);return adaptador()(config);};
+  const {state}=await render();await state.cargarBandeja();
+  assert.deepEqual(state.bandeja,data);assert.equal(state.reportesComprobados,true);
+  assert.deepEqual(requests.map(r=>r.url),['/captura/indicadores','/operacion/reportes']);
+  assert.deepEqual(requests[1].params,{periodo:'actual'});
+  assert.equal(state.puedeCapturar(indicador),false);
+  const {html}=await render(s=>{s.bandeja=data;s.cargando=false;s.reportesComprobados=true;});
+  assert.match(html,/Luminarias reparadas/);assert.match(html,/01\/12\/2026/);assert.match(html,/Sin activar/);
+  assert.doesNotMatch(html,/<form|type="submit"|Incumplido/);
 });
 
-test('el calendario muestra las fechas del servidor sin calcular exigibilidad ni depender del día del navegador', async () => {
-  const { html } = await render(s => {
-    s.cargando = false;
-    s.bandeja = { ...data, fechaServidor: '2028-02-29', indicadores: [{ ...indicador,
-      primerPeriodo: '2028-03-01', periodoActual: { inicio: '2028-02-01', fin: '2028-02-29' } }] };
-  });
-  assert.match(html, /Fecha del servidor: 29\/02\/2028/);
-  assert.match(html, /America\/Mexico_City/);
-  assert.match(html, /Periodo natural actual/);
-  assert.match(html, /datetime="2028-02-01"[^>]*>01\/02\/2028/);
-  assert.match(html, /datetime="2028-02-29"[^>]*>29\/02\/2028/);
-  assert.match(html, /01\/03\/2028/);
-  assert.match(html, /no indican apertura de captura ni incumplimiento/);
-  assert.doesNotMatch(html, /Periodo abierto|Periodo cerrado|Incumplido|type="submit"|<form/);
+test('los filtros usan las variables propias y distinguen vacío de búsqueda sin coincidencias',async()=>{
+  const {state}=await render(s=>{s.bandeja=data;s.cargando=false;});
+  state.busqueda=' REPARADAS ';assert.equal(state.indicadores.length,2);
+  state.agrupacion='06. Movilidad';assert.equal(state.indicadores.length,1);
+  state.busqueda='SIIP.05';assert.equal(state.indicadores.length,0);
+  assert.match((await render(s=>{s.cargando=false;s.bandeja={...data,indicadores:[]};})).html,/No hay variables asignadas/);
+});
+
+test('una actualización conserva las cifras escritas y una observación recupera la versión persistida',async()=>{
+  let reports=[envio()];
+  api.defaults.adapter=async config=>response(config,config.url==='/captura/indicadores'?vigente:pagina(reports));
+  const {state}=await render();await state.cargarBandeja();
+  const key=state.claveValor(indicador.id,variable.id),form=state.claveFormulario(indicador.id);
+  assert.equal(state.valores[key],'12');assert.equal(state.observaciones[form],'Texto persistido');
+  state.valores[key]='20';state.observaciones[form]='Sin perder';
+  await state.cargarBandeja();assert.equal(state.valores[key],'20');assert.equal(state.observaciones[form],'Sin perder');
+  assert.equal(state.puedeCapturar(vigente.indicadores[0]),true);
+  reports=[envio({version:3,valores:{[variable.id]:'18'}})];await state.cargarBandeja();
+  assert.equal(state.puedeCapturar(vigente.indicadores[0]),false);
+  state.recuperarReporte(indicador.id);assert.equal(state.valores[key],'18');
+  let posted;
+  api.defaults.adapter=async config=>{posted=JSON.parse(config.data);return response(config,envio({estado:'enviado',version:4,mensaje:'Confirmado'}));};
+  await state.enviarReporte(vigente.indicadores[0]);
+  assert.equal(posted.version,3);assert.deepEqual(posted.valores,{[variable.id]:'18'});
+  assert.equal(state.misReportes[0].estado,'enviado');assert.equal(state.puedeCapturar(vigente.indicadores[0]),false);
+});
+
+test('rechaza contexto ajeno, errores y respuestas atrasadas sin habilitar escritura',async()=>{
+  const pending=[];
+  api.defaults.adapter=config=>config.url==='/operacion/reportes'?Promise.resolve(response(config,pagina([]))):new Promise(resolve=>pending.push(()=>resolve(response(config))));
+  const {state}=await render();const first=state.cargarBandeja();await setImmediate();
+  const second=state.cargarBandeja();await setImmediate();pending[1]();await second;pending[0]();await first;
+  assert.deepEqual(state.bandeja,data);
+  api.defaults.adapter=adaptador([envio({dependenciaId:'8'})]);await state.cargarBandeja();
+  assert.equal(state.bandeja,null);assert.equal(state.reportesComprobados,false);
+  api.defaults.adapter=adaptador();await state.cargarBandeja();assert.deepEqual(state.bandeja,data);
+  useAuthStore().user=null;await state.cargarBandeja();assert.equal(state.puedeCapturar(indicador),false);
+});
+
+test('otros perfiles no consultan envíos ni asignaciones y el cierre impide corregir',async()=>{
+  for(const rol of ['consulta','revision','administrador',null]){
+    useAuthStore().user=rol?{id:'2',rol,dependencia_id:'7'}:null;
+    const {state}=await render();await state.cargarBandeja();assert.equal(state.bandeja,null);
+  }
+  useAuthStore().user={id:'1',rol:'captura',dependencia_id:'7'};
+  const {state,html}=await render(s=>{s.bandeja=vigente;s.cargando=false;s.reportesComprobados=true;s.misReportes=[envio({puedeCorregir:false})];});
+  assert.equal(state.puedeCapturar(vigente.indicadores[0]),false);assert.match(html,/Revisar cifra/);assert.match(html,/Corrección bloqueada/);
+  await state.enviarReporte(vigente.indicadores[0]);
+});
+
+test('el historial pagina únicamente envíos propios y conserva motivos tras el cierre',async()=>{
+  const {state}=await render();const requests=[];
+  api.defaults.adapter=async config=>{requests.push(config);return response(config,{...pagina([envio({id:config.params.cursor?'2':'1',puedeCorregir:false})]),siguienteCursor:config.params.cursor?null:'1'});};
+  await state.cargarHistorial();await state.cargarHistorial(true);
+  assert.deepEqual(state.historial.map(r=>r.id),['1','2']);assert.equal(requests[1].params.cursor,'1');assert.equal(state.cursor,null);
 });

@@ -1,84 +1,235 @@
+
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import axios from 'axios';
 import api from '../../core/api';
 import { useAuthStore } from '../../store/auth.store';
-
 interface VariableAsignada {
-  id: string; codigo: string; descripcion: string; unidadMedida: string; tipoDato: 'entero' | 'decimal';
+    id: string;
+    codigo: string;
+    descripcion: string;
+    unidadMedida: string;
+    tipoDato: 'entero' | 'decimal';
 }
 interface IndicadorAsignado {
-  id: string; clave: string; nombre: string; agrupacion: string; familia: string;
-  frecuencia: 'Mensual' | 'Trimestral' | 'Semestral' | 'Anual'; activo: boolean;
-  primerPeriodo: string | null; variables: VariableAsignada[];
-  periodoActual: { inicio: string; fin: string };
+    id: string;
+    clave: string;
+    nombre: string;
+    agrupacion: string;
+    familia: string;
+    frecuencia: 'Mensual' | 'Trimestral' | 'Semestral' | 'Anual';
+    activo: boolean;
+    primerPeriodo: string | null;
+    variables: VariableAsignada[];
+    periodoActual: {
+        inicio: string;
+        fin: string;
+    };
 }
 interface BandejaCaptura {
-  dependencia: { id: string; clave: string; nombre: string };
-  fechaServidor: string; zonaHoraria: 'America/Mexico_City';
-  indicadores: IndicadorAsignado[];
+    dependencia: {
+        id: string;
+        clave: string;
+        nombre: string;
+    };
+    fechaServidor: string;
+    zonaHoraria: 'America/Mexico_City';
+    indicadores: IndicadorAsignado[];
 }
-
-const auth = useAuthStore();
-const bandeja = ref<BandejaCaptura | null>(null);
-const cargando = ref(true);
-const error = ref('');
-const busqueda = ref('');
-const agrupacion = ref('');
-const identidad = computed(() => `${auth.user?.id}:${auth.user?.rol}:${auth.user?.dependencia_id}`);
+interface MiReporte {
+    id: string;
+    indicadorId: string;
+    indicadorClave: string;
+    indicadorNombre: string;
+    dependenciaId: string;
+    periodoInicio: string;
+    estado: 'enviado' | 'observado' | 'aprobado';
+    version: number;
+    valores: Record<string, string>;
+    observaciones: string;
+    motivoRevision: string | null;
+    puedeCorregir: boolean;
+    variables: VariableAsignada[];
+}
+interface Pagina {
+    fechaServidor: string;
+    reportes: MiReporte[];
+    siguienteCursor: string | null;
+}
+interface EstadoEnvio {
+    enviando: boolean;
+    enviado: boolean;
+    error: string;
+    mensaje: string;
+}
+const auth = useAuthStore(), bandeja = ref<BandejaCaptura | null>(null), cargando = ref(true), error = ref('');
+const busqueda = ref(''), agrupacion = ref(''), reportesComprobados = ref(false);
+const misReportes = ref<MiReporte[]>([]), historial = ref<MiReporte[]>([]), cursor = ref<string | null>(null), cargandoHistorial = ref(false), errorHistorial = ref('');
+const valores = reactive<Record<string, string>>({}), observaciones = reactive<Record<string, string>>({});
+const versiones = reactive<Record<string, number>>({}), estados = reactive<Record<string, EstadoEnvio>>({});
+const identidad = computed(() => [auth.user?.id, auth.user?.rol, auth.user?.dependencia_id].join(':'));
 const agrupaciones = computed(() => [...new Set(bandeja.value?.indicadores.map(i => i.agrupacion) ?? [])]);
 const indicadores = computed(() => {
-  const texto = busqueda.value.trim().toLocaleLowerCase('es');
-  return (bandeja.value?.indicadores ?? []).filter(i =>
-    (!agrupacion.value || i.agrupacion === agrupacion.value) &&
-    (!texto || [i.clave, i.nombre, i.familia, ...i.variables.flatMap(v => [v.codigo, v.descripcion])]
-      .some(valor => valor.toLocaleLowerCase('es').includes(texto))),
-  );
+    const t = busqueda.value.trim().toLocaleLowerCase('es');
+    return (bandeja.value?.indicadores ?? []).filter(i => (!agrupacion.value || i.agrupacion === agrupacion.value) && (!t || [i.clave, i.nombre, i.familia, ...i.variables.flatMap(v => [v.codigo, v.descripcion])].some(x => x.toLocaleLowerCase('es').includes(t))));
 });
-const totalVariables = computed(() => bandeja.value?.indicadores.reduce((total, i) => total + i.variables.length, 0) ?? 0);
-let solicitud = 0;
+const totalVariables = computed(() => bandeja.value?.indicadores.reduce((n, i) => n + i.variables.length, 0) ?? 0);
+let solicitud = 0, generacion = 0, solicitudHistorial = 0;
 let controlador: AbortController | undefined;
-
-async function cargarBandeja() {
-  const actual = ++solicitud;
-  controlador?.abort();
-  controlador = new AbortController();
-  bandeja.value = null;
-  error.value = '';
-  cargando.value = auth.isCapturista;
-  if (!auth.isCapturista) return;
-  const sesion = identidad.value;
-  try {
-    const { data } = await api.get<BandejaCaptura>('/captura/indicadores', { signal: controlador.signal });
-    // Una respuesta anterior no puede repoblar la bandeja tras cambiar de cuenta o dependencia.
-    if (actual === solicitud && sesion === identidad.value) bandeja.value = data;
-  } catch (err) {
-    if (actual === solicitud && sesion === identidad.value && !axios.isCancel(err)) {
-      error.value = axios.isAxiosError(err) && typeof err.response?.data?.detail === 'string'
-        ? err.response.data.detail : 'No se pudieron cargar tus asignaciones. Intenta de nuevo.';
-    }
-  } finally {
-    if (actual === solicitud) cargando.value = false;
-  }
+const periodo = (id: string) => bandeja.value?.indicadores.find(i => i.id === id)?.periodoActual.inicio ?? '';
+const claveFormulario = (id: string) => id + ':' + periodo(id);
+const claveValor = (id: string, variable: string) => claveFormulario(id) + ':' + variable;
+const reporteActual = (id: string) => misReportes.value.find(r => r.indicadorId === id && r.periodoInicio === periodo(id));
+const estado = (id: string): EstadoEnvio => estados[id] ?? { enviando: false, enviado: false, error: '', mensaje: '' };
+const formatearFecha = (f: string) => f.split('-').reverse().join('/');
+function puedeCapturar(i: IndicadorAsignado) {
+    const r = reporteActual(i.id), hoy = bandeja.value?.fechaServidor;
+    return reportesComprobados.value && !!hoy && i.activo && i.primerPeriodo !== null && i.periodoActual.inicio >= i.primerPeriodo
+        && hoy >= i.periodoActual.inicio && hoy <= i.periodoActual.fin
+        && (!r || (r.estado === 'observado' && r.puedeCorregir && versiones[claveFormulario(i.id)] === r.version));
 }
-function formatearFecha(fecha: string) {
-  const [anio, mes, dia] = fecha.split('-');
-  return `${dia}/${mes}/${anio}`;
+function detalleError(e: unknown) { return axios.isAxiosError(e) && typeof e.response?.data?.detail === 'string' ? e.response.data.detail : 'No se pudo completar la solicitud.'; }
+function limpiarFormulario() { generacion++; for (const map of [valores, observaciones, versiones, estados])
+    for (const k of Object.keys(map))
+        delete map[k]; }
+function recuperarReporte(id: string) {
+    const r = reporteActual(id);
+    if (!r)
+        return;
+    for (const [variable, valor] of Object.entries(r.valores))
+        valores[claveValor(id, variable)] = valor;
+    observaciones[claveFormulario(id)] = r.observaciones;
+    versiones[claveFormulario(id)] = r.version;
+}
+async function cargarBandeja() {
+    const actual = ++solicitud, sesion = identidad.value;
+    controlador?.abort();
+    controlador = new AbortController();
+    error.value = '';
+    cargando.value = auth.isCapturista;
+    reportesComprobados.value = false;
+    if (!auth.isCapturista) {
+        bandeja.value = null;
+        misReportes.value = [];
+        historial.value = [];
+        limpiarFormulario();
+        return;
+    }
+    try {
+        const [asignadas, propios] = await Promise.all([api.get<BandejaCaptura>('/captura/indicadores', { signal: controlador.signal }),
+            api.get<Pagina>('/operacion/reportes', { params: { periodo: 'actual' }, signal: controlador.signal })]);
+        if (actual !== solicitud || sesion !== identidad.value)
+            return;
+        if (!Array.isArray(asignadas.data.indicadores) || !Array.isArray(propios.data.reportes)
+            || asignadas.data.fechaServidor !== propios.data.fechaServidor || asignadas.data.dependencia.id !== auth.user?.dependencia_id
+            || propios.data.reportes.some(r => r.dependenciaId !== asignadas.data.dependencia.id))
+            throw new Error('Contexto de captura no comprobado.');
+        bandeja.value = asignadas.data;
+        misReportes.value = propios.data.reportes;
+        reportesComprobados.value = true;
+        for (const i of bandeja.value.indicadores) {
+            const r = reporteActual(i.id), key = claveFormulario(i.id), prev = estado(i.id);
+            if (versiones[key] === undefined) {
+                versiones[key] = r?.version ?? 0;
+                for (const v of i.variables)
+                    if (valores[claveValor(i.id, v.id)] === undefined)
+                        valores[claveValor(i.id, v.id)] = r?.valores[v.id] ?? '';
+                observaciones[key] ??= r?.observaciones ?? '';
+            }
+            estados[i.id] = { ...prev, enviado: !!r && r.estado !== 'observado' };
+        }
+    }
+    catch (e) {
+        if (actual === solicitud && sesion === identidad.value && !axios.isCancel(e)) {
+            error.value = detalleError(e);
+            bandeja.value = null;
+            misReportes.value = [];
+        }
+    }
+    finally {
+        if (actual === solicitud) {
+            cargando.value = false;
+            if (sesion !== identidad.value) {
+                bandeja.value = null;
+                misReportes.value = [];
+                historial.value = [];
+                reportesComprobados.value = false;
+                limpiarFormulario();
+            }
+        }
+    }
+}
+async function cargarHistorial(mas = false) {
+    if (cargandoHistorial.value || !auth.isCapturista)
+        return;
+    const actual = ++solicitudHistorial, sesion = identidad.value;
+    cargandoHistorial.value = true;
+    errorHistorial.value = '';
+    try {
+        const { data } = await api.get<Pagina>('/operacion/reportes', { params: { periodo: 'anteriores', cursor: mas ? cursor.value ?? undefined : undefined } });
+        if (sesion !== identidad.value || actual !== solicitudHistorial)
+            return;
+        if (!Array.isArray(data.reportes) || data.reportes.some(r => r.dependenciaId !== auth.user?.dependencia_id))
+            throw new Error('Histórico no comprobado.');
+        historial.value = mas ? [...historial.value, ...data.reportes.filter(r => !historial.value.some(x => x.id === r.id))] : data.reportes;
+        cursor.value = data.siguienteCursor;
+    }
+    catch (e) {
+        if (sesion === identidad.value && actual === solicitudHistorial)
+            errorHistorial.value = detalleError(e);
+    }
+    finally {
+        if (actual === solicitudHistorial)
+            cargandoHistorial.value = false;
+    }
+}
+async function enviarReporte(i: IndicadorAsignado) {
+    if (!auth.isCapturista || !puedeCapturar(i) || estado(i.id).enviando || estado(i.id).enviado)
+        return;
+    const datos: Record<string, string> = {};
+    for (const v of i.variables) {
+        const value = (valores[claveValor(i.id, v.id)] ?? '').trim();
+        if (!/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value) || value.length > 34 || value.replace(/[-.]/g, '').length > 32
+            || (v.tipoDato === 'entero' && !/^-?(?:0|[1-9]\d*)$/.test(value))) {
+            estados[i.id] = { enviando: false, enviado: false, error: 'Revisa el valor de ' + v.codigo + '.', mensaje: '' };
+            return;
+        }
+        datos[v.id] = value;
+    }
+    const sesion = identidad.value, versionFormulario = generacion, key = claveFormulario(i.id);
+    estados[i.id] = { enviando: true, enviado: false, error: '', mensaje: '' };
+    try {
+        const { data } = await api.post<MiReporte & {
+            mensaje: string;
+        }>('/operacion/reportes', { indicadorId: i.id, periodoInicio: i.periodoActual.inicio,
+            version: versiones[key] ?? 0, valores: datos, observaciones: observaciones[key] ?? '' });
+        if (sesion !== identidad.value || versionFormulario !== generacion || key !== claveFormulario(i.id))
+            return;
+        if (data.indicadorId !== i.id || data.dependenciaId !== auth.user?.dependencia_id || data.periodoInicio !== i.periodoActual.inicio)
+            throw new Error('Envío no comprobado.');
+        misReportes.value = [...misReportes.value.filter(r => r.id !== data.id), data];
+        versiones[key] = data.version;
+        estados[i.id] = { enviando: false, enviado: true, error: '', mensaje: data.mensaje };
+    }
+    catch (e) {
+        if (sesion === identidad.value && versionFormulario === generacion && key === claveFormulario(i.id))
+            estados[i.id] = { enviando: false, enviado: false, error: detalleError(e), mensaje: '' };
+    }
 }
 watch(identidad, () => {
-  busqueda.value = '';
-  agrupacion.value = '';
-  void cargarBandeja();
+    limpiarFormulario();
+    bandeja.value = null;
+    misReportes.value = [];
+    historial.value = [];
+    cursor.value = null;
+    ++solicitudHistorial;
+    cargandoHistorial.value = false;
+    busqueda.value = '';
+    agrupacion.value = '';
+    void cargarBandeja();
 }, { flush: 'sync' });
-onMounted(() => {
-  void cargarBandeja();
-  window.addEventListener('focus', cargarBandeja);
-});
-onUnmounted(() => {
-  ++solicitud;
-  controlador?.abort();
-  window.removeEventListener('focus', cargarBandeja);
-});
+onMounted(() => { void cargarBandeja(); window.addEventListener('focus', cargarBandeja); });
+onUnmounted(() => { ++solicitud; ++solicitudHistorial; controlador?.abort(); limpiarFormulario(); window.removeEventListener('focus', cargarBandeja); });
 </script>
 
 <template>
@@ -87,121 +238,545 @@ onUnmounted(() => {
       <div>
         <p class="eyebrow">Captura · Asignaciones</p>
         <h1>Mis indicadores</h1>
-        <p class="intro">Consulta los indicadores y las variables a cargo de tu dependencia.</p>
+        <p class="intro">
+          Registra los valores de tu dependencia
+          y envíalos a Seguimiento para revisión.
+        </p>
       </div>
-      <button v-if="auth.isCapturista" class="refresh" type="button" :disabled="cargando" @click="cargarBandeja">
+
+      <button
+        v-if="auth.isCapturista"
+        type="button"
+        class="refresh"
+        :disabled="cargando"
+        @click="cargarBandeja"
+      >
         {{ cargando ? 'Actualizando…' : 'Actualizar asignaciones' }}
       </button>
     </header>
 
-    <p class="readonly-note">Esta bandeja es de consulta. Todavía no se pueden enviar datos ni evidencias.</p>
-    <p v-if="!auth.isCapturista" role="alert" class="message">Esta sección está disponible para cuentas de Captura.</p>
-    <section v-else :aria-busy="cargando" aria-label="Asignaciones de mi dependencia">
-      <p v-if="cargando" role="status" class="message">Cargando tus asignaciones…</p>
+    <p class="information-note">
+      Los valores enviados no se semaforizan
+      automáticamente en Captura. El semáforo
+      oficial se genera después de la aprobación
+      de Seguimiento y únicamente cuando los
+      datos del período están completos.
+    </p>
+
+    <p v-if="!auth.isCapturista" role="alert" class="message">
+      Esta sección está disponible para cuentas de Captura.
+    </p>
+
+    <section v-else :aria-busy="cargando">
+      <p v-if="cargando" role="status" class="message">
+        Cargando asignaciones…
+      </p>
+
       <div v-else-if="error" role="alert" class="message error">
         <p>{{ error }}</p>
-        <button type="button" class="refresh" @click="cargarBandeja">Reintentar</button>
+        <button type="button" @click="cargarBandeja">
+          Reintentar
+        </button>
       </div>
+
       <template v-else-if="bandeja">
         <div class="dependency-summary">
           <div>
-            <p class="eyebrow">Dependencia responsable · {{ bandeja.dependencia.clave }}</p>
+            <p class="eyebrow">
+              Dependencia responsable ·
+              {{ bandeja.dependencia.clave }}
+            </p>
             <h2>{{ bandeja.dependencia.nombre }}</h2>
           </div>
-          <p class="totals">{{ bandeja.indicadores.length }} indicadores <span aria-hidden="true">·</span> {{ totalVariables }} variables asignadas</p>
+
+          <p class="totals">
+            {{ bandeja.indicadores.length }} indicadores ·
+            {{ totalVariables }} variables
+          </p>
         </div>
-        <p class="calendar-reference">Fecha del servidor: {{ formatearFecha(bandeja.fechaServidor) }} · {{ bandeja.zonaHoraria }}.
-          Los periodos son una referencia de fechas; no indican apertura de captura ni incumplimiento.</p>
-        <p v-if="!bandeja.indicadores.length" role="status" class="message">
-          Aún no hay variables asignadas a tu dependencia. Solicita a Administración que revise la configuración.
+
+        <p class="calendar-reference">
+          Fecha del servidor:
+          {{ formatearFecha(bandeja.fechaServidor) }} ·
+          {{ bandeja.zonaHoraria }}.
         </p>
-        <template v-else>
-          <div class="filters">
-            <label>Buscar indicador o variable
-              <input v-model="busqueda" type="search" placeholder="Clave, nombre o descripción" />
-            </label>
-            <label>Agrupación temática
-              <select v-model="agrupacion">
-                <option value="">Todas las agrupaciones</option>
-                <option v-for="opcion in agrupaciones" :key="opcion" :value="opcion">{{ opcion }}</option>
-              </select>
-            </label>
-          </div>
-          <p class="result-count" role="status">{{ indicadores.length }} de {{ bandeja.indicadores.length }} indicadores</p>
-          <p v-if="!indicadores.length" class="message">No hay coincidencias. Prueba otra búsqueda o agrupación.</p>
-          <div class="indicator-list">
-            <article v-for="indicador in indicadores" :key="indicador.id" class="indicator-card" :aria-labelledby="`indicador-${indicador.id}`">
-              <div class="card-heading">
-                <p class="indicator-key">{{ indicador.clave }}</p>
-                <span class="activation-status">{{ indicador.activo ? 'Activado' : 'Sin activar' }}</span>
+
+        <section class="panel" aria-label="Mis envíos">
+          <h2>Mis envíos</h2>
+          <article v-for="r in [...misReportes, ...historial]" :key="r.id" class="indicator-card">
+            <h3>{{ r.indicadorClave }} · {{ r.indicadorNombre }}</h3>
+            <p>{{ r.periodoInicio }} · {{ r.estado }} · versión {{ r.version }}</p>
+            <p v-if="r.observaciones">Observaciones del envío: {{ r.observaciones }}</p>
+            <p v-if="r.motivoRevision" role="status">Motivo de la observación: {{ r.motivoRevision }}</p>
+            <dl><div v-for="v in r.variables" :key="v.id"><dt>{{ v.codigo }} — {{ v.descripcion }} ({{ v.unidadMedida }})</dt><dd>{{ r.valores[v.id] }}</dd></div></dl>
+            <p v-if="r.estado === 'observado' && !r.puedeCorregir">Corrección bloqueada. El plazo venció o el contexto no está habilitado; la autorización posterior al cierre sigue pendiente.</p>
+          </article>
+          <p v-if="errorHistorial" role="alert">{{ errorHistorial }}</p>
+          <button class="btn-secundario" type="button" :disabled="cargandoHistorial" @click="cargarHistorial(false)">Consultar envíos anteriores</button>
+          <button v-if="cursor" class="btn-secundario" type="button" :disabled="cargandoHistorial" @click="cargarHistorial(true)">Cargar más envíos anteriores</button>
+        </section>
+        <div class="filters">
+          <label>
+            Buscar indicador o variable
+            <input
+              v-model="busqueda"
+              type="search"
+              placeholder="Clave, nombre o descripción"
+            />
+          </label>
+
+          <label>
+            Agrupación temática
+            <select v-model="agrupacion">
+              <option value="">Todas las agrupaciones</option>
+              <option
+                v-for="opcion in agrupaciones"
+                :key="opcion"
+                :value="opcion"
+              >
+                {{ opcion }}
+              </option>
+            </select>
+          </label>
+        </div>
+
+        <p class="result-count">
+          {{ indicadores.length }} de
+          {{ bandeja.indicadores.length }} indicadores
+        </p>
+
+        <p
+          v-if="!bandeja.indicadores.length"
+          class="message"
+        >
+          No hay variables asignadas a tu dependencia.
+        </p>
+
+        <div class="indicator-list">
+          <article
+            v-for="indicador in indicadores"
+            :key="indicador.id"
+            class="indicator-card"
+          >
+            <div class="card-heading">
+              <span class="indicator-key">
+                {{ indicador.clave }}
+              </span>
+
+              <span class="activation-status">
+                {{ indicador.activo ? 'Activado' : 'Sin activar' }}
+              </span>
+            </div>
+
+            <h2>{{ indicador.nombre }}</h2>
+
+            <p class="classification">
+              {{ indicador.agrupacion }} /
+              {{ indicador.familia }}
+            </p>
+
+            <dl class="indicator-details">
+              <div>
+                <dt>Frecuencia</dt>
+                <dd>{{ indicador.frecuencia }}</dd>
               </div>
-              <h2 :id="`indicador-${indicador.id}`">{{ indicador.nombre }}</h2>
-              <p class="classification">{{ indicador.agrupacion }} / {{ indicador.familia }}</p>
-              <dl class="indicator-details">
-                <div><dt>Frecuencia</dt><dd>{{ indicador.frecuencia }}</dd></div>
-                <div><dt>Inicio de aplicación</dt><dd>{{ indicador.activo && indicador.primerPeriodo ? formatearFecha(indicador.primerPeriodo) : 'Sin inicio registrado' }}</dd></div>
-                <div><dt>Periodo natural actual</dt><dd><time :datetime="indicador.periodoActual.inicio">{{ formatearFecha(indicador.periodoActual.inicio) }}</time> al <time :datetime="indicador.periodoActual.fin">{{ formatearFecha(indicador.periodoActual.fin) }}</time></dd></div>
-              </dl>
-              <p v-if="!indicador.activo" class="preparation-note">En preparación. Administración debe activarlo antes de iniciar su operación.</p>
-              <p class="variables-heading">Variables a cargo de {{ bandeja.dependencia.clave }} ({{ indicador.variables.length }})</p>
-              <ul class="variables">
-                <li v-for="variable in indicador.variables" :key="variable.id">
-                  <span class="variable-code">{{ variable.codigo }}</span>
-                  <div class="variable-description"><p>{{ variable.descripcion }}</p><p class="variable-meta">Unidad: {{ variable.unidadMedida }} · Tipo de dato: {{ variable.tipoDato === 'entero' ? 'Número entero' : 'Número decimal' }}</p></div>
-                </li>
-              </ul>
-              <p class="scope-note">Se muestran únicamente las variables asignadas a tu dependencia.</p>
-            </article>
-          </div>
-        </template>
+
+              <div>
+                <dt>Inicio de aplicación</dt>
+                <dd>
+                  {{
+                    indicador.primerPeriodo
+                      ? formatearFecha(indicador.primerPeriodo)
+                      : 'Sin inicio registrado'
+                  }}
+                </dd>
+              </div>
+
+              <div>
+                <dt>Período actual</dt>
+                <dd>
+                  {{ formatearFecha(indicador.periodoActual.inicio) }}
+                  al
+                  {{ formatearFecha(indicador.periodoActual.fin) }}
+                </dd>
+              </div>
+            </dl>
+
+            <p
+              v-if="!puedeCapturar(indicador)"
+              class="information-note"
+            >
+              Este indicador aún no está habilitado
+              para enviar datos del período actual.
+            </p>
+
+            <dl v-if="!puedeCapturar(indicador)" class="indicator-details">
+              <div v-for="v in indicador.variables" :key="v.id">
+                <dt>{{ v.codigo }} — {{ v.descripcion }}</dt>
+                <dd>{{ v.unidadMedida }} · {{ v.tipoDato === 'entero' ? 'Entero' : 'Decimal' }}</dd>
+              </div>
+            </dl>
+            <button v-if="reporteActual(indicador.id)?.estado === 'observado' && reporteActual(indicador.id)?.puedeCorregir"
+              type="button" class="btn-secundario" @click="recuperarReporte(indicador.id)">
+              Descartar cambios y cargar el envío observado
+            </button>
+            <form
+              v-if="puedeCapturar(indicador)"
+              class="capture-form"
+              @submit.prevent="enviarReporte(indicador)"
+            >
+              <p v-if="reporteActual(indicador.id)" class="notes" role="status">
+                Estado: {{ reporteActual(indicador.id)?.estado }} · versión {{ reporteActual(indicador.id)?.version }}.
+                {{ reporteActual(indicador.id)?.motivoRevision }}
+              </p>
+              <h3>
+                Variables asignadas
+                ({{ indicador.variables.length }})
+              </h3>
+
+              <div
+                v-for="variable in indicador.variables"
+                :key="variable.id"
+                class="variable-row"
+              >
+                <div class="variable-info">
+                  <span class="variable-code">
+                    {{ variable.codigo }}
+                  </span>
+                  <p>{{ variable.descripcion }}</p>
+                  <small>
+                    Unidad: {{ variable.unidadMedida }} ·
+                    {{ variable.tipoDato === 'entero' ? 'Entero' : 'Decimal' }}
+                  </small>
+                </div>
+
+                <label class="value-field">
+                  Valor del período
+                  <input
+                    v-model="valores[claveValor(indicador.id, variable.id)]"
+                    type="text"
+                    :inputmode="variable.tipoDato === 'entero' ? 'numeric' : 'decimal'"
+                    autocomplete="off"
+                    placeholder="Sin capturar"
+                    :disabled="estado(indicador.id).enviando || estado(indicador.id).enviado"
+                    required
+                  />
+                </label>
+              </div>
+
+              <label class="observations-field">
+                Observaciones
+                <textarea
+                  v-model="observaciones[claveFormulario(indicador.id)]"
+                  rows="3"
+                  maxlength="2000"
+                  placeholder="Información adicional del reporte"
+                  :disabled="estado(indicador.id).enviando || estado(indicador.id).enviado"
+                />
+              </label>
+
+              <p
+                v-if="estado(indicador.id).error"
+                class="error"
+                role="alert"
+              >
+                {{ estado(indicador.id).error }}
+              </p>
+
+              <button
+                type="submit"
+                class="send-button"
+                :disabled="estado(indicador.id).enviando || estado(indicador.id).enviado"
+              >
+                {{
+                  estado(indicador.id).enviando
+                    ? 'Enviando…'
+                    : estado(indicador.id).enviado
+                      ? 'Reporte enviado'
+                      : 'Enviar a Seguimiento'
+                }}
+              </button>
+            </form>
+            <p v-if="estado(indicador.id).mensaje" class="success" role="status">{{ estado(indicador.id).mensaje }}</p>
+
+            <p class="scope-note">
+              Solo se muestran las variables de tu dependencia.
+              Los valores no se consideran aprobados hasta
+              que Seguimiento resuelva el reporte.
+            </p>
+          </article>
+        </div>
       </template>
     </section>
   </div>
 </template>
 
 <style scoped>
-.capture-page { max-width: 1540px; margin: 0 auto; color: #272b32; }
-.page-heading, .dependency-summary, .card-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.eyebrow { margin: 0 0 8px; color: #8a692f; font-size: 13px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
-h1 { margin: 0; color: #431c2a; font-family: Georgia, serif; font-size: clamp(30px, 4vw, 42px); font-weight: 500; }
-h2 { margin: 0; font-size: 19px; line-height: 1.45; overflow-wrap: anywhere; }
-.intro { margin: 10px 0 0; color: #666b73; }
-.refresh:disabled { opacity: .6; }
-button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--siip-focus); outline-offset: 3px; }
-.readonly-note { margin: 24px 0; padding: 12px 16px; border-left: 3px solid #c69a4b; background: #faf7f0; color: #60533c; line-height: 1.6; }
-.dependency-summary { padding: 0 0 24px; border-bottom: 1px solid #e8e4dd; }
-.totals { flex-shrink: 0; color: #666b73; font-size: 14px; }
-.calendar-reference { color: #666b73; font-size: 13px; line-height: 1.6; }
-.filters { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 24px; }
-.filters label { display: grid; gap: 8px; min-width: 0; font-size: 13px; font-weight: 600; }
-.filters input, .filters select { box-sizing: border-box; width: 100%; }
-.result-count { margin: 18px 0 12px; color: #666b73; font-size: 13px; }
-.indicator-list { display: grid; gap: 16px; }
-.indicator-card { min-width: 0; padding: 24px; border: 1px solid #e8e4dd; border-radius: var(--siip-radius-panel); background: #fff; box-shadow: 0 3px 14px #431c2a05; }
-.card-heading { margin-bottom: 12px; }
-.indicator-key { margin: 0; color: #70273b; font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
-.activation-status { flex-shrink: 0; padding: 4px 8px; border: 1px solid #e3ded5; border-radius: 6px; color: #605748; font-size: 13px; }
-.classification { color: #666b73; font-size: 13px; line-height: 1.6; }
-.indicator-details { display: flex; flex-wrap: wrap; gap: 16px 48px; margin: 20px 0; }
-.indicator-details dt { margin-bottom: 4px; color: #666b73; font-size: 13px; }
-.indicator-details dd { margin: 0; font-size: 14px; font-weight: 600; }
-.preparation-note, .scope-note { color: #666b73; font-size: 13px; line-height: 1.6; }
-.variables-heading { margin: 22px 0 12px; font-size: 14px; font-weight: 700; }
-.variables { margin: 0; padding: 0; list-style: none; border-top: 1px solid #eeeae4; }
-.variables li { display: flex; align-items: flex-start; gap: 12px; padding: 16px 0; border-bottom: 1px solid #eeeae4; }
-.variable-code { flex-shrink: 0; max-width: 35%; padding: 4px 8px; border-radius: 5px; background: #f6f1f2; color: #70273b; font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
-.variable-description { min-width: 0; overflow-wrap: anywhere; }
-.variable-description p { margin: 0; line-height: 1.5; }
-.variable-description .variable-meta { margin-top: 6px; color: #666b73; font-size: 13px; }
-.scope-note { margin: 12px 0 0; }
-.message { margin: 24px 0; padding: 24px; border: 1px solid #e8e4dd; border-radius: 12px; background: #fff; line-height: 1.6; }
-.error { border-color: #dcbec6; color: #70273b; }
-.error p { margin-top: 0; }
+.capture-page {
+  max-width: 1540px;
+  margin: 0 auto;
+  color: #272b32;
+}
+
+.page-heading,
+.dependency-summary,
+.card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+  color: #8a692f;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+
+h1 {
+  margin: 0;
+  color: #431c2a;
+  font: 500 clamp(30px, 4vw, 42px) Georgia, serif;
+}
+
+h2 {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.45;
+}
+
+h3 {
+  margin: 0;
+  color: #431c2a;
+  font-size: 15px;
+}
+
+.intro,
+.classification,
+.totals,
+.calendar-reference,
+.scope-note,
+.result-count {
+  color: #666b73;
+  line-height: 1.6;
+}
+
+.intro {
+  margin: 10px 0 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid #245a81;
+  outline-offset: 3px;
+}
+
+button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.refresh {
+  padding: 11px 15px;
+  border: 1px solid #ded9d5;
+  border-radius: 9px;
+  background: #fff;
+  color: #70273b;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.information-note {
+  margin: 24px 0;
+  padding: 13px 16px;
+  border-left: 3px solid #c69a4b;
+  background: #faf7f0;
+  color: #60533c;
+  line-height: 1.6;
+}
+
+.dependency-summary {
+  padding: 0 0 24px;
+  border-bottom: 1px solid #e8e4dd;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 24px 0;
+}
+
+.filters label,
+.value-field,
+.observations-field {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.filters input,
+.filters select,
+.value-field input,
+.observations-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid #d7dde3;
+  border-radius: 8px;
+  background: #fff;
+  color: #272b32;
+}
+
+.indicator-list {
+  display: grid;
+  gap: 16px;
+}
+
+.indicator-card {
+  min-width: 0;
+  padding: 24px;
+  border: 1px solid #e8e4dd;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 3px 14px #431c2a05;
+}
+
+.card-heading {
+  margin-bottom: 12px;
+}
+
+.indicator-key {
+  color: #70273b;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.activation-status {
+  padding: 5px 9px;
+  border: 1px solid #e3ded5;
+  border-radius: 7px;
+  color: #605748;
+  font-size: 12px;
+}
+
+.indicator-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 48px;
+  margin: 20px 0;
+}
+
+.indicator-details dt {
+  margin-bottom: 4px;
+  color: #666b73;
+  font-size: 12px;
+}
+
+.indicator-details dd {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.capture-form {
+  display: grid;
+  gap: 18px;
+  padding-top: 20px;
+  border-top: 1px solid #eeeae4;
+}
+
+.variable-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px;
+  align-items: center;
+  gap: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #eeeae4;
+}
+
+.variable-info p {
+  margin: 8px 0;
+  line-height: 1.5;
+}
+
+.variable-info small {
+  color: #747b83;
+}
+
+.variable-code {
+  display: inline-block;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #f6f1f2;
+  color: #70273b;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.send-button {
+  justify-self: end;
+  padding: 12px 18px;
+  border: none;
+  border-radius: 9px;
+  background: #70273b;
+  color: #fff;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.error {
+  color: #ac3249;
+}
+
+.success {
+  color: #287449;
+}
+
+.message {
+  padding: 24px;
+  border: 1px solid #e8e4dd;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.scope-note {
+  margin: 18px 0 0;
+  font-size: 12px;
+}
+
 @media (max-width: 700px) {
-  .page-heading, .dependency-summary { align-items: flex-start; flex-direction: column; gap: 12px; }
-  .totals { margin: 0; }
-  .filters { grid-template-columns: 1fr; }
-  .indicator-card { padding: 16px; }
-  .card-heading { align-items: flex-start; flex-wrap: wrap; gap: 8px; }
+  .page-heading,
+  .dependency-summary {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .filters,
+  .variable-row {
+    grid-template-columns: 1fr;
+  }
+
+  .indicator-card {
+    padding: 16px;
+  }
+
+  .send-button {
+    justify-self: stretch;
+  }
 }
 </style>

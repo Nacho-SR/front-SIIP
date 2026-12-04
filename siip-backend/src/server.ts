@@ -213,7 +213,12 @@ const app = await buildApp(
         activaciones:
           createActivacionRepository(pool),
         bandeja: createBandejaRepository(pool),
-        consulta: createConsultaRepository(pool)
+        consulta: createConsultaRepository(pool),
+
+        // ------------------------------------
+        // REPORTES
+        // ------------------------------------
+        reportesPool: pool,
       }
     : undefined
 );

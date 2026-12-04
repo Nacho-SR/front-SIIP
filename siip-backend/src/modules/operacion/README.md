@@ -1,5 +1,90 @@
 # Operación
 
+## Corrección de compatibilidad de tona-front — 04/12/2026
+
+SQL 011 y 012 probados y aplicados con autorización expresa el 04/12/2026 solo
+en SIIP local, localhost:5432/public. Tablas nuevas vacías; cuentas y configuración
+conservadas, esquema temporal eliminado. Otros entornos requieren su propia
+comprobación y autorización; una rama de Git no aísla la base.
+
+| Ruta bajo `/api/v1` | Perfil | Contrato |
+|---|---|---|
+| GET `/captura/indicadores` | Captura | Asignaciones propias, incluidas fichas en preparación; calendario del servidor. |
+| POST `/operacion/reportes` | Captura | `indicadorId`, `periodoInicio`, `version` (0 para nuevo), `valores` por ID y `observaciones`. Exactamente las variables propias del contexto congelado. |
+| GET `/operacion/reportes` | Captura | `periodo=actual` (predeterminado) o `anteriores`; anteriores usa `cursor`, 50 filas y `siguienteCursor`. Solo envíos de su dependencia. |
+| GET `/operacion/seguimiento/reportes` | Revisión | Pendientes enviados, cursor descendente por ID, 50 filas y `siguienteCursor`. |
+| GET `/operacion/seguimiento/reportes/:id` | Revisión | Envío, versión, observaciones y permisos de acción calculados por el servidor. |
+| GET `/operacion/seguimiento/reportes/:id/previsualizacion` | Revisión | Cálculo conjunto sin publicación, todas las aportaciones y `versionesConjunto` (`id: versión`). |
+| POST `/operacion/seguimiento/reportes/:id/revision` | Revisión | `version`, `decision` aprobar/observar, `motivo`; aprobar exige `versionesConjunto` de la previsualización. |
+| GET `/operacion/resultados?corte=YYYY-MM` | Los cuatro | Último periodo natural completo de cada frecuencia al corte cerrado. Captura solo indicadores asignados; otros perfiles, global. Sin insumos internos. |
+
+Las escrituras mantienen sesión, Origin/CSRF y límites de tamaño del servidor.
+Identificadores y filtros se validan; los valores externos usan parámetros SQL.
+No existe endpoint de semáforo con acceso separado: la previsualización autorizada
+y la publicación reutilizan el mismo cálculo y la misma metodología.
+
+### Calendario y decisiones
+
+- Activación: siguiente periodo natural completo, DEC-045; nunca el actual.
+- Captura y corrección de observados: desde el inicio hasta el último día
+  incluido, fecha de PostgreSQL en America/Mexico_City. No captura futura/tardía.
+- Validación/publicación: después del último día incluido. Se permite observar
+  un envío después del cierre, conservando cifras y motivo; su corrección queda
+  bloqueada. El usuario confirmó este bloqueo el 04/12/2026 hasta definir
+  autorización y plazo; no equivale a resolver las propuestas del cuestionario.
+- Aprobación conjunta: todas las aportaciones requeridas deben estar enviadas,
+  ser compatibles y conservar las versiones vistas por Revisión. Una transacción
+  bloquea el indicador, comprueba, aprueba el conjunto, audita y publica una vez.
+  No se aprueba primero una dependencia que después resulte imposible corregir.
+- Observación: afecta solo la aportación indicada. Reenvío dentro de plazo con
+  versión comprobada, conservando autor/fecha originales y la aportación ajena.
+- Cada envío nuevo fija `metodologia_id`. Revisar un periodo no usa la activación
+  vigente ni sustituye su metodología por la última guardada. SQL 012 no infiere
+  contexto para registros anteriores: los que carezcan de vínculo quedan
+  bloqueados para cálculo/validación hasta conciliación técnica documentada.
+- Auditoría conserva snapshots completos anterior/nuevo de valores,
+  observaciones, metodología, estado, versión, creación y revisión. Las rutas
+  operativas no modifican ni borran esos eventos. No reconstruye historia perdida
+  antes de estas correcciones ni implementa corrección de publicaciones.
+
+### Alcance compatible y pendientes
+
+Se opera la vía ya activable: porcentaje parte/total, dos conteos enteros de la
+misma unidad, resultado %, ascendente y no acumulable; regla heredada o bandas
+configurables compatibles, incluidos límites abiertos/cerrados. Se reutilizan las
+validaciones y simuladores existentes; denominador cero conserva valor/color null
+y su motivo. Otras reglas se configuran/simulan pero no operan sin integración.
+
+Siguen pendientes cierre persistido en gris, justificación PDF, antecedentes y
+referencias automáticas, cálculos no compatibles y corrección de publicaciones.
+Ausencia de publicación no se presenta como gris, rojo ni cero. No se habilitan
+cifras tardías, importación ni acceso de Consulta a expedientes internos.
+
+Captura recupera sus cifras enviadas, observaciones, versión y motivo de revisión;
+conserva texto sin enviar al actualizar y aísla los formularios por indicador y
+periodo. No usa almacenamiento local. Los listados históricos se paginan; los
+resultados consultan el corte solicitado, sin límite histórico arbitrario de 200.
+Estadísticas y Análisis leen el mismo catálogo autorizado que Consulta.
+
+### Preparación y verificación
+
+`sql/012_versiones_reportes.sql` añade vínculo y versión sobre SQL 011, sin cargar
+configuraciones ni modificar cuentas. Aplicar una sola vez, únicamente con
+aprobación de la base concreta y después de la prueba aislada. No ejecutar
+migraciones automáticamente al arrancar.
+
+`test/reportes.test.mjs`: cálculo conjunto, calendarios, propiedad de variables,
+configuración y contratos de entrada. `test/reportes.integration.test.mjs` usa
+TEST_DATABASE_URL solo con autorización: esquema temporal aleatorio, migraciones,
+cuentas e indicadores sintéticos, API real, concurrencia, rollback y eliminación
+del esquema en finally. No modifica public. Las pruebas de frontend y de los
+cuatro perfiles usan transporte inyectado y sesiones ficticias; no acreditan por
+sí solas un despliegue ni una base real.
+
+## Antecedente de la bandeja y calendario — 23/11/2026
+
+Descripción histórica de solo lectura, sustituida por el alcance anterior.
+
 ## Bandeja propia de Captura — 23/11/2026
 
 `GET /api/v1/captura/indicadores` requiere sesión y exclusivamente rol Captura.
@@ -67,3 +152,9 @@ inyectado. Comprueba aislamiento de variables en un indicador compartido, cuatro
 perfiles, intentos de imponer dependencia/rol, logout y cuenta/dependencia inactiva.
 Sesiones y cuentas sintéticas; PostgreSQL sigue como doble. No amplía permisos ni
 habilita API operativas. Ver alcance completo en `Documentacion/matriz-permisos.md`.
+
+Verificación visual 04/12/2026: Captura, Revisión, Consulta y Administrador
+a 1440/390 px con API y sesiones sintéticas. Sin desbordamiento de página; la
+tabla administrativa conserva desplazamiento propio. Actualizar preservó cifras
+y observaciones. Estadísticas/Análisis coinciden con el catálogo recibido.
+Sin envíos, observaciones ni publicaciones reales desde el navegador.

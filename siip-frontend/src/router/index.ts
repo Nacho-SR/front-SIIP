@@ -300,6 +300,19 @@ const routes: Array<RouteRecordRaw> = [
               import(
                 '../modules/admin/AdminFamiliasView.vue'
               )
+          },
+
+          // ----------------------------------
+          // RESPALDOS POR PERÍODO
+          // ----------------------------------
+
+          {
+            path: 'respaldos',
+            name: 'AdministradorRespaldos',
+            component: () =>
+              import(
+                '../modules/admin/AdminRespaldosView.vue'
+              )
           }
 
         ]

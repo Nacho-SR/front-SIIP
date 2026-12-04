@@ -13,7 +13,7 @@ import {
   LegendComponent
 } from 'echarts/components';
 
-import catalogo from '../consulta/data/indicadores-siip.json';
+import { useCatalogoEstadisticas } from './composables/useCatalogoEstadisticas';
 
 use([
   CanvasRenderer,
@@ -39,7 +39,8 @@ interface Indicador {
 
 const router = useRouter();
 
-const indicadores: Indicador[] = catalogo;
+const {catalogo,cargando,error,cargarEstadisticas} = useCatalogoEstadisticas();
+const indicadores = computed<Indicador[]>(() => catalogo.value);
 
 const COLOR_VINO = '#70273b';
 
@@ -57,15 +58,15 @@ const colores = [
 const agrupacionSeleccionada = ref('');
 
 const agrupaciones = computed(() =>
-  [...new Set(indicadores.map(i => i.agrupacion))].sort()
+  [...new Set(indicadores.value.map(i => i.agrupacion))].sort()
 );
 
 const indicadoresFiltrados = computed(() =>
   agrupacionSeleccionada.value
-    ? indicadores.filter(
+    ? indicadores.value.filter(
         i => i.agrupacion === agrupacionSeleccionada.value
       )
-    : indicadores
+    : indicadores.value
 );
 
 const nombreCorto = (nombre: string): string =>
@@ -278,7 +279,9 @@ const regresar = () => {
 </script>
 
 <template>
-  <div class="analisis">
+  <div class="analisis" :aria-busy="cargando">
+    <p v-if="cargando" role="status">Cargando catálogo…</p>
+    <div v-if="error" role="alert"><p>{{ error }}</p><button type="button" class="btn-secundario" @click="cargarEstadisticas">Reintentar</button></div>
 
     <header class="page-header">
       <div>
@@ -295,7 +298,7 @@ const regresar = () => {
         <h1>Tablero de análisis completo</h1>
 
         <p>
-          Exploración de los 63 indicadores del SIIP Salamanca,
+          Exploración del catálogo autorizado del SIIP Salamanca,
           organizada por características metodológicas
           y agrupaciones temáticas.
         </p>
@@ -497,7 +500,7 @@ const regresar = () => {
     </section>
 
     <p class="nota-fuente">
-      Fuente: Anexo 3_4 SIIP Sist, hoja IPSM.
+      Fuente: catálogo institucional registrado en el SIIP, según el perfil de consulta.
       Estas gráficas representan la estructura del catálogo,
       no resultados de desempeño ni semáforos municipales.
     </p>
