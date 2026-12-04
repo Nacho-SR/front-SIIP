@@ -11,6 +11,20 @@ Ver [alcance y preparación de prueba aislada](configuracion-calculo-semaforo.md
 
 **No resolverlas unilateralmente en código.** Se puede avanzar con diseño mínimo sin comprometer las alternativas hasta tener respuestas.
 
+## Correcciones operativas en tona-front — 04/12/2026
+
+El usuario confirmó mantener bloqueadas las correcciones de cifras posteriores
+al cierre, preservando envío y motivo, hasta precisar autorización y plazo.
+No se consideran aprobadas las cifras tardías propuestas en R05. Se corrigieron
+en código los límites de captura/validación, el inicio de activación, el ámbito
+de Captura, la validación conjunta, snapshots de auditoría y metodología histórica.
+SQL 011 y 012 probados y aplicados con autorización el 04/12/2026 solo en SIIP
+local (localhost:5432/public), sin alterar cuentas/configuración ni cargar capturas.
+No se asume aplicación en otros entornos. Ver
+[contratos y límites actuales de Operación](../siip-backend/src/modules/operacion/README.md).
+Gris persistido, PDF, conciliación de registros previos sin metodología y demás
+reglas siguen pendientes; falta de publicación no significa incumplimiento.
+
 ## Prioridad después del cuestionario recibido
 
 Actualización 24/11/2026: [conciliación de las 103 preguntas](conciliacion-respuestas-cuestionario.md).

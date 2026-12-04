@@ -1,347 +1,235 @@
 
 <script setup lang="ts">
-import {
-  computed,
-  onMounted,
-  onUnmounted,
-  reactive,
-  ref,
-  watch
-} from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import axios from 'axios';
 import api from '../../core/api';
 import { useAuthStore } from '../../store/auth.store';
-
 interface VariableAsignada {
-  id: string;
-  codigo: string;
-  descripcion: string;
-  unidadMedida: string;
-  tipoDato: 'entero' | 'decimal';
+    id: string;
+    codigo: string;
+    descripcion: string;
+    unidadMedida: string;
+    tipoDato: 'entero' | 'decimal';
 }
-
 interface IndicadorAsignado {
-  id: string;
-  clave: string;
-  nombre: string;
-  agrupacion: string;
-  familia: string;
-  frecuencia: 'Mensual' | 'Trimestral' | 'Semestral' | 'Anual';
-  activo: boolean;
-  primerPeriodo: string | null;
-  variables: VariableAsignada[];
-  periodoActual: {
-    inicio: string;
-    fin: string;
-  };
-}
-
-interface BandejaCaptura {
-  dependencia: {
     id: string;
     clave: string;
     nombre: string;
-  };
-  fechaServidor: string;
-  zonaHoraria: 'America/Mexico_City';
-  indicadores: IndicadorAsignado[];
+    agrupacion: string;
+    familia: string;
+    frecuencia: 'Mensual' | 'Trimestral' | 'Semestral' | 'Anual';
+    activo: boolean;
+    primerPeriodo: string | null;
+    variables: VariableAsignada[];
+    periodoActual: {
+        inicio: string;
+        fin: string;
+    };
 }
-
+interface BandejaCaptura {
+    dependencia: {
+        id: string;
+        clave: string;
+        nombre: string;
+    };
+    fechaServidor: string;
+    zonaHoraria: 'America/Mexico_City';
+    indicadores: IndicadorAsignado[];
+}
+interface MiReporte {
+    id: string;
+    indicadorId: string;
+    indicadorClave: string;
+    indicadorNombre: string;
+    dependenciaId: string;
+    periodoInicio: string;
+    estado: 'enviado' | 'observado' | 'aprobado';
+    version: number;
+    valores: Record<string, string>;
+    observaciones: string;
+    motivoRevision: string | null;
+    puedeCorregir: boolean;
+    variables: VariableAsignada[];
+}
+interface Pagina {
+    fechaServidor: string;
+    reportes: MiReporte[];
+    siguienteCursor: string | null;
+}
 interface EstadoEnvio {
-  enviando: boolean;
-  enviado: boolean;
-  error: string;
-  mensaje: string;
+    enviando: boolean;
+    enviado: boolean;
+    error: string;
+    mensaje: string;
 }
-
-const auth = useAuthStore();
-
-const bandeja = ref<BandejaCaptura | null>(null);
-const cargando = ref(true);
-const error = ref('');
-const busqueda = ref('');
-const agrupacion = ref('');
-
-const valores = reactive<Record<string, string>>({});
-const observaciones = reactive<Record<string, string>>({});
-const estados = reactive<Record<string, EstadoEnvio>>({});
-
-const identidad = computed(
-  () => `${auth.user?.id}:${auth.user?.rol}:${auth.user?.dependencia_id}`
-);
-
-const agrupaciones = computed(() => [
-  ...new Set(
-    bandeja.value?.indicadores.map(
-      indicador => indicador.agrupacion
-    ) ?? []
-  )
-]);
-
+const auth = useAuthStore(), bandeja = ref<BandejaCaptura | null>(null), cargando = ref(true), error = ref('');
+const busqueda = ref(''), agrupacion = ref(''), reportesComprobados = ref(false);
+const misReportes = ref<MiReporte[]>([]), historial = ref<MiReporte[]>([]), cursor = ref<string | null>(null), cargandoHistorial = ref(false), errorHistorial = ref('');
+const valores = reactive<Record<string, string>>({}), observaciones = reactive<Record<string, string>>({});
+const versiones = reactive<Record<string, number>>({}), estados = reactive<Record<string, EstadoEnvio>>({});
+const identidad = computed(() => [auth.user?.id, auth.user?.rol, auth.user?.dependencia_id].join(':'));
+const agrupaciones = computed(() => [...new Set(bandeja.value?.indicadores.map(i => i.agrupacion) ?? [])]);
 const indicadores = computed(() => {
-  const texto = busqueda.value
-    .trim()
-    .toLocaleLowerCase('es');
-
-  return (bandeja.value?.indicadores ?? []).filter(
-    indicador =>
-      (!agrupacion.value ||
-        indicador.agrupacion === agrupacion.value) &&
-      (!texto ||
-        [
-          indicador.clave,
-          indicador.nombre,
-          indicador.familia,
-          ...indicador.variables.flatMap(
-            variable => [
-              variable.codigo,
-              variable.descripcion
-            ]
-          )
-        ].some(valor =>
-          valor.toLocaleLowerCase('es').includes(texto)
-        ))
-  );
+    const t = busqueda.value.trim().toLocaleLowerCase('es');
+    return (bandeja.value?.indicadores ?? []).filter(i => (!agrupacion.value || i.agrupacion === agrupacion.value) && (!t || [i.clave, i.nombre, i.familia, ...i.variables.flatMap(v => [v.codigo, v.descripcion])].some(x => x.toLocaleLowerCase('es').includes(t))));
 });
-
-const totalVariables = computed(
-  () => bandeja.value?.indicadores.reduce(
-    (total, indicador) =>
-      total + indicador.variables.length,
-    0
-  ) ?? 0
-);
-
-let solicitud = 0;
+const totalVariables = computed(() => bandeja.value?.indicadores.reduce((n, i) => n + i.variables.length, 0) ?? 0);
+let solicitud = 0, generacion = 0, solicitudHistorial = 0;
 let controlador: AbortController | undefined;
-let generacion = 0;
-
-function claveValor(
-  indicadorId: string,
-  variableId: string
-) {
-  return `${indicadorId}:${variableId}`;
+const periodo = (id: string) => bandeja.value?.indicadores.find(i => i.id === id)?.periodoActual.inicio ?? '';
+const claveFormulario = (id: string) => id + ':' + periodo(id);
+const claveValor = (id: string, variable: string) => claveFormulario(id) + ':' + variable;
+const reporteActual = (id: string) => misReportes.value.find(r => r.indicadorId === id && r.periodoInicio === periodo(id));
+const estado = (id: string): EstadoEnvio => estados[id] ?? { enviando: false, enviado: false, error: '', mensaje: '' };
+const formatearFecha = (f: string) => f.split('-').reverse().join('/');
+function puedeCapturar(i: IndicadorAsignado) {
+    const r = reporteActual(i.id), hoy = bandeja.value?.fechaServidor;
+    return reportesComprobados.value && !!hoy && i.activo && i.primerPeriodo !== null && i.periodoActual.inicio >= i.primerPeriodo
+        && hoy >= i.periodoActual.inicio && hoy <= i.periodoActual.fin
+        && (!r || (r.estado === 'observado' && r.puedeCorregir && versiones[claveFormulario(i.id)] === r.version));
 }
-
-function estado(indicadorId: string): EstadoEnvio {
-  return estados[indicadorId] ?? {
-    enviando: false,
-    enviado: false,
-    error: '',
-    mensaje: ''
-  };
+function detalleError(e: unknown) { return axios.isAxiosError(e) && typeof e.response?.data?.detail === 'string' ? e.response.data.detail : 'No se pudo completar la solicitud.'; }
+function limpiarFormulario() { generacion++; for (const map of [valores, observaciones, versiones, estados])
+    for (const k of Object.keys(map))
+        delete map[k]; }
+function recuperarReporte(id: string) {
+    const r = reporteActual(id);
+    if (!r)
+        return;
+    for (const [variable, valor] of Object.entries(r.valores))
+        valores[claveValor(id, variable)] = valor;
+    observaciones[claveFormulario(id)] = r.observaciones;
+    versiones[claveFormulario(id)] = r.version;
 }
-
-function formatearFecha(fecha: string) {
-  const [anio, mes, dia] = fecha.split('-');
-  return `${dia}/${mes}/${anio}`;
-}
-
-function puedeCapturar(indicador: IndicadorAsignado) {
-  return indicador.activo &&
-    indicador.primerPeriodo !== null &&
-    indicador.periodoActual.inicio >=
-      indicador.primerPeriodo;
-}
-
-function detalleError(cause: unknown) {
-  if (
-    axios.isAxiosError(cause) &&
-    typeof cause.response?.data?.detail === 'string'
-  ) {
-    return cause.response.data.detail;
-  }
-
-  return 'No se pudo enviar el reporte.';
-}
-
-function limpiarFormulario() {
-  generacion++;
-
-  for (const clave of Object.keys(valores)) {
-    delete valores[clave];
-  }
-
-  for (const clave of Object.keys(observaciones)) {
-    delete observaciones[clave];
-  }
-
-  for (const clave of Object.keys(estados)) {
-    delete estados[clave];
-  }
-}
-
 async function cargarBandeja() {
-  const actual = ++solicitud;
-
-  controlador?.abort();
-  controlador = new AbortController();
-
-  limpiarFormulario();
-
-  bandeja.value = null;
-  error.value = '';
-  cargando.value = auth.isCapturista;
-
-  if (!auth.isCapturista) return;
-
-  const sesion = identidad.value;
-
-  try {
-    const { data } = await api.get<BandejaCaptura>(
-      '/captura/indicadores',
-      { signal: controlador.signal }
-    );
-
-    if (
-      actual === solicitud &&
-      sesion === identidad.value
-    ) {
-      bandeja.value = data;
+    const actual = ++solicitud, sesion = identidad.value;
+    controlador?.abort();
+    controlador = new AbortController();
+    error.value = '';
+    cargando.value = auth.isCapturista;
+    reportesComprobados.value = false;
+    if (!auth.isCapturista) {
+        bandeja.value = null;
+        misReportes.value = [];
+        historial.value = [];
+        limpiarFormulario();
+        return;
     }
-  } catch (cause) {
-    if (
-      actual === solicitud &&
-      sesion === identidad.value &&
-      !axios.isCancel(cause)
-    ) {
-      error.value = detalleError(cause);
+    try {
+        const [asignadas, propios] = await Promise.all([api.get<BandejaCaptura>('/captura/indicadores', { signal: controlador.signal }),
+            api.get<Pagina>('/operacion/reportes', { params: { periodo: 'actual' }, signal: controlador.signal })]);
+        if (actual !== solicitud || sesion !== identidad.value)
+            return;
+        if (!Array.isArray(asignadas.data.indicadores) || !Array.isArray(propios.data.reportes)
+            || asignadas.data.fechaServidor !== propios.data.fechaServidor || asignadas.data.dependencia.id !== auth.user?.dependencia_id
+            || propios.data.reportes.some(r => r.dependenciaId !== asignadas.data.dependencia.id))
+            throw new Error('Contexto de captura no comprobado.');
+        bandeja.value = asignadas.data;
+        misReportes.value = propios.data.reportes;
+        reportesComprobados.value = true;
+        for (const i of bandeja.value.indicadores) {
+            const r = reporteActual(i.id), key = claveFormulario(i.id), prev = estado(i.id);
+            if (versiones[key] === undefined) {
+                versiones[key] = r?.version ?? 0;
+                for (const v of i.variables)
+                    if (valores[claveValor(i.id, v.id)] === undefined)
+                        valores[claveValor(i.id, v.id)] = r?.valores[v.id] ?? '';
+                observaciones[key] ??= r?.observaciones ?? '';
+            }
+            estados[i.id] = { ...prev, enviado: !!r && r.estado !== 'observado' };
+        }
     }
-  } finally {
-    if (actual === solicitud) {
-      cargando.value = false;
+    catch (e) {
+        if (actual === solicitud && sesion === identidad.value && !axios.isCancel(e)) {
+            error.value = detalleError(e);
+            bandeja.value = null;
+            misReportes.value = [];
+        }
     }
-  }
+    finally {
+        if (actual === solicitud) {
+            cargando.value = false;
+            if (sesion !== identidad.value) {
+                bandeja.value = null;
+                misReportes.value = [];
+                historial.value = [];
+                reportesComprobados.value = false;
+                limpiarFormulario();
+            }
+        }
+    }
 }
-
-async function enviarReporte(indicador: IndicadorAsignado) {
-  const id = indicador.id;
-
-  if (
-    !auth.isCapturista ||
-    !puedeCapturar(indicador) ||
-    estado(id).enviando ||
-    estado(id).enviado
-  ) {
-    return;
-  }
-
-  const datos: Record<string, string> = {};
-
-  for (const variable of indicador.variables) {
-    const valor = (
-      valores[claveValor(id, variable.id)] ?? ''
-    ).trim();
-
-    if (!valor) {
-      estados[id] = {
-        enviando: false,
-        enviado: false,
-        error: `Falta capturar ${variable.codigo}.`,
-        mensaje: ''
-      };
-      return;
+async function cargarHistorial(mas = false) {
+    if (cargandoHistorial.value || !auth.isCapturista)
+        return;
+    const actual = ++solicitudHistorial, sesion = identidad.value;
+    cargandoHistorial.value = true;
+    errorHistorial.value = '';
+    try {
+        const { data } = await api.get<Pagina>('/operacion/reportes', { params: { periodo: 'anteriores', cursor: mas ? cursor.value ?? undefined : undefined } });
+        if (sesion !== identidad.value || actual !== solicitudHistorial)
+            return;
+        if (!Array.isArray(data.reportes) || data.reportes.some(r => r.dependenciaId !== auth.user?.dependencia_id))
+            throw new Error('Histórico no comprobado.');
+        historial.value = mas ? [...historial.value, ...data.reportes.filter(r => !historial.value.some(x => x.id === r.id))] : data.reportes;
+        cursor.value = data.siguienteCursor;
     }
-
-    if (
-      !/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(valor) ||
-      valor.length > 34 ||
-      valor.replace(/[-.]/g, '').length > 32
-    ) {
-      estados[id] = {
-        enviando: false,
-        enviado: false,
-        error: `El valor de ${variable.codigo} no es válido.`,
-        mensaje: ''
-      };
-      return;
+    catch (e) {
+        if (sesion === identidad.value && actual === solicitudHistorial)
+            errorHistorial.value = detalleError(e);
     }
-
-    if (
-      variable.tipoDato === 'entero' &&
-      !/^-?(?:0|[1-9]\d*)$/.test(valor)
-    ) {
-      estados[id] = {
-        enviando: false,
-        enviado: false,
-        error: `${variable.codigo} requiere un entero.`,
-        mensaje: ''
-      };
-      return;
+    finally {
+        if (actual === solicitudHistorial)
+            cargandoHistorial.value = false;
     }
-
-    datos[variable.id] = valor;
-  }
-
-  const sesion = identidad.value;
-  const versionFormulario = generacion;
-
-  estados[id] = {
-    enviando: true,
-    enviado: false,
-    error: '',
-    mensaje: ''
-  };
-
-  try {
-    const { data } = await api.post<{
-      id: string;
-      estado: string;
-      mensaje: string;
-    }>('/operacion/reportes', {
-      indicadorId: id,
-      periodoInicio: indicador.periodoActual.inicio,
-      valores: datos,
-      observaciones: observaciones[id] ?? ''
-    });
-
-    if (
-      sesion !== identidad.value ||
-      versionFormulario !== generacion
-    ) {
-      return;
-    }
-
-    estados[id] = {
-      enviando: false,
-      enviado: true,
-      error: '',
-      mensaje: data.mensaje
-    };
-  } catch (cause) {
-    if (
-      sesion !== identidad.value ||
-      versionFormulario !== generacion
-    ) {
-      return;
-    }
-
-    estados[id] = {
-      enviando: false,
-      enviado: false,
-      error: detalleError(cause),
-      mensaje: ''
-    };
-  }
 }
-
+async function enviarReporte(i: IndicadorAsignado) {
+    if (!auth.isCapturista || !puedeCapturar(i) || estado(i.id).enviando || estado(i.id).enviado)
+        return;
+    const datos: Record<string, string> = {};
+    for (const v of i.variables) {
+        const value = (valores[claveValor(i.id, v.id)] ?? '').trim();
+        if (!/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value) || value.length > 34 || value.replace(/[-.]/g, '').length > 32
+            || (v.tipoDato === 'entero' && !/^-?(?:0|[1-9]\d*)$/.test(value))) {
+            estados[i.id] = { enviando: false, enviado: false, error: 'Revisa el valor de ' + v.codigo + '.', mensaje: '' };
+            return;
+        }
+        datos[v.id] = value;
+    }
+    const sesion = identidad.value, versionFormulario = generacion, key = claveFormulario(i.id);
+    estados[i.id] = { enviando: true, enviado: false, error: '', mensaje: '' };
+    try {
+        const { data } = await api.post<MiReporte & {
+            mensaje: string;
+        }>('/operacion/reportes', { indicadorId: i.id, periodoInicio: i.periodoActual.inicio,
+            version: versiones[key] ?? 0, valores: datos, observaciones: observaciones[key] ?? '' });
+        if (sesion !== identidad.value || versionFormulario !== generacion || key !== claveFormulario(i.id))
+            return;
+        if (data.indicadorId !== i.id || data.dependenciaId !== auth.user?.dependencia_id || data.periodoInicio !== i.periodoActual.inicio)
+            throw new Error('Envío no comprobado.');
+        misReportes.value = [...misReportes.value.filter(r => r.id !== data.id), data];
+        versiones[key] = data.version;
+        estados[i.id] = { enviando: false, enviado: true, error: '', mensaje: data.mensaje };
+    }
+    catch (e) {
+        if (sesion === identidad.value && versionFormulario === generacion && key === claveFormulario(i.id))
+            estados[i.id] = { enviando: false, enviado: false, error: detalleError(e), mensaje: '' };
+    }
+}
 watch(identidad, () => {
-  busqueda.value = '';
-  agrupacion.value = '';
-  void cargarBandeja();
+    limpiarFormulario();
+    bandeja.value = null;
+    misReportes.value = [];
+    historial.value = [];
+    cursor.value = null;
+    ++solicitudHistorial;
+    cargandoHistorial.value = false;
+    busqueda.value = '';
+    agrupacion.value = '';
+    void cargarBandeja();
 }, { flush: 'sync' });
-
-onMounted(() => {
-  void cargarBandeja();
-  window.addEventListener('focus', cargarBandeja);
-});
-
-onUnmounted(() => {
-  ++solicitud;
-  controlador?.abort();
-  limpiarFormulario();
-  window.removeEventListener('focus', cargarBandeja);
-});
+onMounted(() => { void cargarBandeja(); window.addEventListener('focus', cargarBandeja); });
+onUnmounted(() => { ++solicitud; ++solicitudHistorial; controlador?.abort(); limpiarFormulario(); window.removeEventListener('focus', cargarBandeja); });
 </script>
 
 <template>
@@ -413,6 +301,20 @@ onUnmounted(() => {
           {{ bandeja.zonaHoraria }}.
         </p>
 
+        <section class="panel" aria-label="Mis envíos">
+          <h2>Mis envíos</h2>
+          <article v-for="r in [...misReportes, ...historial]" :key="r.id" class="indicator-card">
+            <h3>{{ r.indicadorClave }} · {{ r.indicadorNombre }}</h3>
+            <p>{{ r.periodoInicio }} · {{ r.estado }} · versión {{ r.version }}</p>
+            <p v-if="r.observaciones">Observaciones del envío: {{ r.observaciones }}</p>
+            <p v-if="r.motivoRevision" role="status">Motivo de la observación: {{ r.motivoRevision }}</p>
+            <dl><div v-for="v in r.variables" :key="v.id"><dt>{{ v.codigo }} — {{ v.descripcion }} ({{ v.unidadMedida }})</dt><dd>{{ r.valores[v.id] }}</dd></div></dl>
+            <p v-if="r.estado === 'observado' && !r.puedeCorregir">Corrección bloqueada. El plazo venció o el contexto no está habilitado; la autorización posterior al cierre sigue pendiente.</p>
+          </article>
+          <p v-if="errorHistorial" role="alert">{{ errorHistorial }}</p>
+          <button class="btn-secundario" type="button" :disabled="cargandoHistorial" @click="cargarHistorial(false)">Consultar envíos anteriores</button>
+          <button v-if="cursor" class="btn-secundario" type="button" :disabled="cargandoHistorial" @click="cargarHistorial(true)">Cargar más envíos anteriores</button>
+        </section>
         <div class="filters">
           <label>
             Buscar indicador o variable
@@ -508,11 +410,25 @@ onUnmounted(() => {
               para enviar datos del período actual.
             </p>
 
+            <dl v-if="!puedeCapturar(indicador)" class="indicator-details">
+              <div v-for="v in indicador.variables" :key="v.id">
+                <dt>{{ v.codigo }} — {{ v.descripcion }}</dt>
+                <dd>{{ v.unidadMedida }} · {{ v.tipoDato === 'entero' ? 'Entero' : 'Decimal' }}</dd>
+              </div>
+            </dl>
+            <button v-if="reporteActual(indicador.id)?.estado === 'observado' && reporteActual(indicador.id)?.puedeCorregir"
+              type="button" class="btn-secundario" @click="recuperarReporte(indicador.id)">
+              Descartar cambios y cargar el envío observado
+            </button>
             <form
-              v-else
+              v-if="puedeCapturar(indicador)"
               class="capture-form"
               @submit.prevent="enviarReporte(indicador)"
             >
+              <p v-if="reporteActual(indicador.id)" class="notes" role="status">
+                Estado: {{ reporteActual(indicador.id)?.estado }} · versión {{ reporteActual(indicador.id)?.version }}.
+                {{ reporteActual(indicador.id)?.motivoRevision }}
+              </p>
               <h3>
                 Variables asignadas
                 ({{ indicador.variables.length }})
@@ -551,7 +467,7 @@ onUnmounted(() => {
               <label class="observations-field">
                 Observaciones
                 <textarea
-                  v-model="observaciones[indicador.id]"
+                  v-model="observaciones[claveFormulario(indicador.id)]"
                   rows="3"
                   maxlength="2000"
                   placeholder="Información adicional del reporte"
@@ -565,14 +481,6 @@ onUnmounted(() => {
                 role="alert"
               >
                 {{ estado(indicador.id).error }}
-              </p>
-
-              <p
-                v-if="estado(indicador.id).mensaje"
-                class="success"
-                role="status"
-              >
-                {{ estado(indicador.id).mensaje }}
               </p>
 
               <button
@@ -589,6 +497,7 @@ onUnmounted(() => {
                 }}
               </button>
             </form>
+            <p v-if="estado(indicador.id).mensaje" class="success" role="status">{{ estado(indicador.id).mensaje }}</p>
 
             <p class="scope-note">
               Solo se muestran las variables de tu dependencia.

@@ -4,7 +4,7 @@ info:
   version: 0.1.0
   description: Borrador técnico del 26/10/2026, con autenticación/altas implementadas en código y esquema de negocio pendiente de aprobación. Los ejemplos DEMO son sintéticos
     y no asignaciones reales. x-estado-contrato y x-pendientes identifican lo condicionado; ningún endpoint es definitivo.
-    DEC-038 añade Consulta de lectura global. DEC-039 cierra captura al fin del periodo, conserva revisión de envíos completos y marca gris por incumplimiento; reapertura solo para PDF de justificación. El cierre y las justificaciones aún no tienen implementación operativa. Los acuerdos anteriores quedan sujetos a estas actualizaciones. Primer recorrido de una dependencia con configuración conciliada; multidependencia,
+    DEC-038 añade Consulta de lectura global. DEC-039 cierra captura al fin del periodo, conserva revisión de envíos completos y marca gris por incumplimiento; reapertura solo para PDF de justificación. El bloqueo de captura al cierre y la validación conjunta están implementados en código operativo con SQL 011/012; gris persistido y justificaciones siguen pendientes. Los acuerdos anteriores quedan sujetos a estas actualizaciones. Primer recorrido de una dependencia con configuración conciliada; multidependencia,
     calendario, vigencias y límites PDF pendientes. No incluye CRUD de tablas, importación, chat ni publicación
     manual.
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
@@ -27,6 +27,128 @@ tags:
 security:
 - SesionCookie: []
 paths:
+  /operacion/reportes:
+    get:
+      tags: [Captura]
+      x-roles: [captura]
+      x-estado-contrato: implementado-requiere-sql-011-012
+      summary: Recuperar envíos de la dependencia de sesión
+      description: Solo valores propios, estado, versión, motivo y permisos de corrección del servidor. Sin caché ni selección de otra dependencia. Actuales por frecuencia; anteriores paginados, 50 por página.
+      parameters:
+        - {name: periodo, in: query, schema: {type: string, enum: [actual, anteriores], default: actual}}
+        - {name: cursor, in: query, schema: {$ref: '#/components/schemas/Id'}}
+      responses:
+        '200':
+          description: Página propia, fechaServidor y siguienteCursor nullable.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaginaReportesOperativos'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+    post:
+      tags: [Captura]
+      x-roles: [captura]
+      x-estado-contrato: implementado-requiere-sql-011-012
+      summary: Enviar o corregir dentro del periodo natural
+      description: Último día incluido en America/Mexico_City. Reenvío solo observado y con versión comprobada; preserva creación original y audita snapshots. Fija metodología histórica, exige exactamente variables propias. No habilita cifras tardías, evidencias ni gris persistido.
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EnvioReporteOperativo'}
+      responses:
+        '201':
+          description: Envío persistido, versión vigente y mensaje.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReporteOperativo'}
+        '409': {description: Fuera de plazo, versión cambiada, estado no editable, periodo publicado o metodología histórica no comprobada.}
+        '422': {description: Datos o variables incompletos/incompatibles.}
+  /operacion/seguimiento/reportes:
+    get:
+      tags: [Revision]
+      x-roles: [revision]
+      x-estado-contrato: implementado-requiere-sql-011-012
+      summary: Paginar aportaciones enviadas pendientes
+      parameters:
+        - {name: cursor, in: query, schema: {$ref: '#/components/schemas/Id'}}
+      responses:
+        '200':
+          description: Hasta 50 aportaciones, siguienteCursor nullable.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaginaReportesOperativos'}
+  /operacion/seguimiento/reportes/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {$ref: '#/components/schemas/Id'}}
+    get:
+      tags: [Revision]
+      x-roles: [revision]
+      x-estado-contrato: implementado-requiere-sql-011-012
+      summary: Consultar aportación con su contexto conservado
+      responses:
+        '200':
+          description: Datos enviados y permisos calculados por el servidor.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReporteOperativo'}
+  /operacion/seguimiento/reportes/{id}/previsualizacion:
+    parameters:
+      - {name: id, in: path, required: true, schema: {$ref: '#/components/schemas/Id'}}
+    get:
+      tags: [Revision]
+      x-roles: [revision]
+      x-estado-contrato: implementado-requiere-sql-011-012
+      summary: Comprobar el conjunto sin publicar
+      description: Misma metodología y cálculo de la publicación. Devuelve estado calculado/incompleto/no_disponible, oficial=false, valor/color/motivo, variablesFaltantes, aportaciones y versionesConjunto. No usa una metodología vigente como sustituto de la histórica.
+      responses:
+        '200': {description: Previsualización no oficial y vector id-versión de todas las aportaciones.}
+        '409': {description: Metodología histórica no comprobada.}
+  /operacion/seguimiento/reportes/{id}/revision:
+    parameters:
+      - {name: id, in: path, required: true, schema: {$ref: '#/components/schemas/Id'}}
+    post:
+      tags: [Revision]
+      x-roles: [revision]
+      x-estado-contrato: implementado-requiere-sql-011-012
+      summary: Observar una aportación o validar y publicar el conjunto
+      description: Aprobar solo después del cierre y con todas las aportaciones enviadas, compatibles y sin cambios. Bloqueo de indicador, aprobación conjunta, snapshots y publicación únicos en una transacción. Observar afecta solo el envío elegido; no autoriza corregir cifras vencidas.
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, decision]
+              properties:
+                version: {type: integer, minimum: 0, maximum: 2147483646}
+                decision: {type: string, enum: [aprobar, observar]}
+                motivo: {type: string, maxLength: 2000, description: Obligatorio y no vacío al observar.}
+                versionesConjunto:
+                  type: object
+                  maxProperties: 50
+                  description: Obligatorio y no vacío al aprobar; todas las versiones comprobadas en previsualización.
+                  additionalProperties: {type: integer, minimum: 0, maximum: 2147483646}
+      responses:
+        '200': {description: id, estado, resultadoPublicado y mensaje.}
+        '409': {description: Periodo abierto, contexto incompatible o conjunto/versión/estado cambiado. No publica parcialmente.}
+        '422': {description: Contrato o conteos incompatibles.}
+  /operacion/resultados:
+    get:
+      tags: [Consulta]
+      x-roles: [captura, revision, administrador, consulta]
+      x-estado-contrato: implementado-requiere-sql-011
+      summary: Consultar resultados oficiales del corte mensual cerrado
+      description: Corte predeterminado último mes cerrado. Un resultado por indicador del último periodo natural completo a ese corte, sin arrastrar otro periodo ni límite histórico de 200 filas. Captura solo indicadores asignados a su dependencia activa; otros perfiles global. No expone valores internos ni documentos. Falta de publicación no genera gris.
+      parameters:
+        - {name: corte, in: query, schema: {type: string, pattern: '^(19|[2-9][0-9])[0-9]{2}-(0[1-9]|1[0-2])$'}}
+      responses:
+        '200': {description: corte y resultados con versionPublicacion, indicadorId/clave/nombre, periodoInicio, metodologiaVersion, valor, semaforo, motivo y calculadoEn.}
+        '422': {description: Corte abierto, futuro o inválido.}
   /administracion/indicadores/{id}/estado:
     patch:
       tags: [Administracion]
@@ -600,9 +722,9 @@ paths:
           $ref: "#/components/responses/AutenticacionNoConfigurada"
   /administracion/indicadores:
     get:
-      tags: &a1
+      tags: &clasificacionesTags
         - Administracion
-      x-roles: &a2
+      x-roles: &clasificacionesRoles
         - administrador
       operationId: listarIndicadoresAdministrados
       summary: Listar fichas nuevas persistidas
@@ -620,7 +742,7 @@ paths:
             application/json:
               schema:
                 type: array
-                items: &a3
+                items: &clasificacionFamilia
                   $ref: "#/components/schemas/IndicadorAdministrado"
         "401":
           $ref: "#/components/responses/NoAutenticado"
@@ -631,8 +753,8 @@ paths:
         "503":
           $ref: "#/components/responses/AutenticacionNoConfigurada"
     post:
-      tags: *a1
-      x-roles: *a2
+      tags: *clasificacionesTags
+      x-roles: *clasificacionesRoles
       operationId: crearIndicador
       summary: Registrar ficha de indicador inactivo
       description: Ficha y auditoría atómicas. Consecutivo del servidor. Clave única,
@@ -656,7 +778,7 @@ paths:
                 const: no-store
           content:
             application/json:
-              schema: *a3
+              schema: *clasificacionFamilia
         "401":
           $ref: "#/components/responses/NoAutenticado"
         "403":
@@ -712,8 +834,8 @@ paths:
         '503':
           $ref: '#/components/responses/NoDisponible'
     get:
-      tags: *a1
-      x-roles: *a2
+      tags: *clasificacionesTags
+      x-roles: *clasificacionesRoles
       operationId: consultarIndicadorAdministrado
       summary: Consultar ficha por ID interno
       parameters:
@@ -732,7 +854,7 @@ paths:
                 const: no-store
           content:
             application/json:
-              schema: *a3
+              schema: *clasificacionFamilia
         "401":
           $ref: "#/components/responses/NoAutenticado"
         "403":
@@ -2515,6 +2637,54 @@ components:
         maximum: 100
         default: 20
   schemas:
+    EnvioReporteOperativo:
+      type: object
+      additionalProperties: false
+      required: [indicadorId, periodoInicio, valores]
+      properties:
+        indicadorId: {$ref: '#/components/schemas/Id'}
+        periodoInicio: {type: string, format: date}
+        version: {type: integer, minimum: 0, maximum: 2147483646, default: 0}
+        valores:
+          type: object
+          minProperties: 1
+          maxProperties: 50
+          additionalProperties: {$ref: '#/components/schemas/DecimalMetodologia'}
+        observaciones: {type: string, maxLength: 2000, default: ''}
+    ReporteOperativo:
+      type: object
+      description: Proyección propia para Captura; Revisión puede leer aportaciones del conjunto. Fechas y permisos proceden del servidor.
+      required: [id, indicadorId, dependenciaId, periodoInicio, valores, estado, version]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        indicadorId: {$ref: '#/components/schemas/Id'}
+        indicadorClave: {type: string}
+        indicadorNombre: {type: string}
+        dependenciaId: {$ref: '#/components/schemas/Id'}
+        dependenciaNombre: {type: string}
+        periodoInicio: {type: string, format: date}
+        periodoFin: {type: [string, 'null'], format: date}
+        fechaServidor: {type: string, format: date}
+        estado: {type: string, enum: [enviado, observado, aprobado]}
+        version: {type: integer, minimum: 1}
+        valores: {type: object, additionalProperties: {type: string}}
+        observaciones: {type: string}
+        motivoRevision: {type: [string, 'null']}
+        metodologiaId: {type: [string, 'null']}
+        metodologiaVersion: {type: [integer, 'null']}
+        creadoEn: {type: string, format: date-time}
+        actualizadoEn: {type: string, format: date-time}
+        puedeAprobar: {type: boolean}
+        puedeObservar: {type: boolean}
+        puedeCorregir: {type: boolean}
+        variables: {type: array, items: {type: object}, description: Código, descripción, unidad y tipo de las variables de esta dependencia.}
+    PaginaReportesOperativos:
+      type: object
+      required: [reportes, siguienteCursor]
+      properties:
+        fechaServidor: {type: string, format: date}
+        reportes: {type: array, items: {$ref: '#/components/schemas/ReporteOperativo'}}
+        siguienteCursor: {type: [string, 'null']}
     DecimalMetodologia:
       type: string
       maxLength: 34

@@ -3,6 +3,7 @@
 import {
   computed,
   onMounted,
+  onUnmounted,
   ref,
   watch
 } from 'vue';
@@ -12,6 +13,7 @@ import {
 } from 'vue-router';
 import axios from 'axios';
 import api from '../../core/api';
+import { useAuthStore } from '../../store/auth.store';
 
 type EstadoReporte =
   | 'enviado'
@@ -36,6 +38,8 @@ interface ReporteDetalle {
   observaciones: string;
   estado: EstadoReporte;
   creadoEn: string;
+  version: number; puedeAprobar: boolean; puedeObservar: boolean; fechaServidor: string; periodoFin: string|null;
+  variables: {id:string;codigo:string;descripcion:string;unidadMedida:string}[];
 }
 
 interface RespuestaRevision {
@@ -57,6 +61,8 @@ interface Previsualizacion {
   variablesFaltantes: string[];
   periodoInicio?: string;
   versionMetodologia?: number;
+  versionesConjunto: Record<string,number>;
+  aportaciones: ReporteDetalle[];
 }
 
 interface ResultadoOficial {
@@ -75,6 +81,8 @@ interface RespuestaResultados {
   resultados: ResultadoOficial[];
 }
 
+const auth = useAuthStore();
+let solicitud = 0;
 const route = useRoute();
 const router = useRouter();
 
@@ -101,14 +109,9 @@ const reporteId = computed(() =>
   String(route.params.id ?? '')
 );
 
-const endpoint = computed(() =>
-  `/operacion/seguimiento/reportes/` +
-  encodeURIComponent(reporteId.value)
-);
-
-const puedeRevisar = computed(() =>
-  reporte.value?.estado === 'enviado'
-);
+const identidad = computed(() => [reporteId.value,auth.user?.id,auth.user?.rol,auth.user?.dependencia_id].join(':'));
+const puedeRevisar = computed(() => auth.isRevisor && reporte.value?.estado === 'enviado' && reporte.value.puedeObservar);
+const puedeAprobar = computed(() => puedeRevisar.value && reporte.value?.puedeAprobar && previsualizacion.value?.estado === 'calculado');
 
 const calculoDisponible = computed(() =>
   previsualizacion.value?.estado === 'calculado'
@@ -160,6 +163,7 @@ function detalleError(cause: unknown): string {
 async function cargarPrevisualizacion(
   idActual: string
 ) {
+  const generacionActual = solicitud, sesionActual = identidad.value;
   cargandoCalculo.value = true;
   errorCalculo.value = '';
   previsualizacion.value = null;
@@ -170,15 +174,15 @@ async function cargarPrevisualizacion(
       `${encodeURIComponent(idActual)}/previsualizacion`
     );
 
-    if (idActual !== reporteId.value) return;
+    if (idActual !== reporteId.value || generacionActual !== solicitud || sesionActual !== identidad.value) return;
 
     previsualizacion.value = data;
   } catch (cause) {
-    if (idActual !== reporteId.value) return;
+    if (idActual !== reporteId.value || generacionActual !== solicitud || sesionActual !== identidad.value) return;
 
     errorCalculo.value = detalleError(cause);
   } finally {
-    if (idActual === reporteId.value) {
+    if (idActual === reporteId.value && generacionActual === solicitud && sesionActual === identidad.value) {
       cargandoCalculo.value = false;
     }
   }
@@ -194,17 +198,19 @@ async function cargarResultadoOficial(
   periodoInicio: string,
   idActual: string
 ) {
+  const generacionActual = solicitud, sesionActual = identidad.value;
   cargandoOficial.value = true;
   errorOficial.value = '';
   resultadoOficial.value = null;
+  if (!reporte.value?.periodoFin || reporte.value.fechaServidor <= reporte.value.periodoFin) { cargandoOficial.value=false; return; }
 
   try {
     const { data } =
       await api.get<RespuestaResultados>(
-        '/operacion/resultados'
+        '/operacion/resultados', { params: { corte: reporte.value?.periodoFin?.slice(0,7) } }
       );
 
-    if (idActual !== reporteId.value) return;
+    if (idActual !== reporteId.value || generacionActual !== solicitud || sesionActual !== identidad.value) return;
 
     resultadoOficial.value =
       data.resultados.find(
@@ -213,11 +219,11 @@ async function cargarResultadoOficial(
           resultado.periodoInicio === periodoInicio
       ) ?? null;
   } catch (cause) {
-    if (idActual !== reporteId.value) return;
+    if (idActual !== reporteId.value || generacionActual !== solicitud || sesionActual !== identidad.value) return;
 
     errorOficial.value = detalleError(cause);
   } finally {
-    if (idActual === reporteId.value) {
+    if (idActual === reporteId.value && generacionActual === solicitud && sesionActual === identidad.value) {
       cargandoOficial.value = false;
     }
   }
@@ -228,6 +234,8 @@ async function cargarResultadoOficial(
 // ======================================================
 
 async function cargar() {
+  ++solicitud;
+  const generacionActual = solicitud, sesionActual = identidad.value;
   const idActual = reporteId.value;
 
   cargando.value = true;
@@ -241,6 +249,7 @@ async function cargar() {
   errorOficial.value = '';
   mensaje.value = '';
   motivo.value = '';
+  if (!auth.isRevisor) { cargando.value=false; return; }
 
   try {
     const { data } = await api.get<ReporteDetalle>(
@@ -248,7 +257,7 @@ async function cargar() {
       encodeURIComponent(idActual)
     );
 
-    if (idActual !== reporteId.value) return;
+    if (idActual !== reporteId.value || generacionActual !== solicitud || sesionActual !== identidad.value) return;
 
     reporte.value = data;
 
@@ -263,11 +272,11 @@ async function cargar() {
       )
     ]);
   } catch (cause) {
-    if (idActual !== reporteId.value) return;
+    if (idActual !== reporteId.value || generacionActual !== solicitud || sesionActual !== identidad.value) return;
 
     error.value = detalleError(cause);
   } finally {
-    if (idActual === reporteId.value) {
+    if (idActual === reporteId.value && generacionActual === solicitud && sesionActual === identidad.value) {
       cargando.value = false;
     }
   }
@@ -280,6 +289,7 @@ async function cargar() {
 async function revisar(
   decision: 'aprobar' | 'observar'
 ) {
+  const generacionActual = solicitud, sesionActual = identidad.value;
   if (
     !reporte.value ||
     !puedeRevisar.value ||
@@ -288,6 +298,7 @@ async function revisar(
     return;
   }
 
+  if (decision === 'aprobar' && !puedeAprobar.value) return;
   if (
     decision === 'observar' &&
     !motivo.value.trim()
@@ -313,16 +324,20 @@ async function revisar(
         `${encodeURIComponent(idActual)}/revision`,
         {
           decision,
+          version: reporte.value.version,
+          versionesConjunto: previsualizacion.value?.versionesConjunto ?? {},
           motivo: motivo.value.trim()
         }
       );
 
-    if (idActual !== reporteId.value) return;
+    if (idActual !== reporteId.value || generacionActual !== solicitud || sesionActual !== identidad.value) return;
 
     mensaje.value = data.mensaje;
 
     if (reporte.value) {
       reporte.value.estado = data.estado;
+      reporte.value.version++;
+      reporte.value.puedeAprobar=false; reporte.value.puedeObservar=false;
     }
 
     // Después de aprobar, comprobar si el
@@ -342,11 +357,11 @@ async function revisar(
       previsualizacion.value = null;
     }
   } catch (cause) {
-    if (idActual !== reporteId.value) return;
+    if (idActual !== reporteId.value || generacionActual !== solicitud || sesionActual !== identidad.value) return;
 
     error.value = detalleError(cause);
   } finally {
-    if (idActual === reporteId.value) {
+    if (idActual === reporteId.value && generacionActual === solicitud && sesionActual === identidad.value) {
       procesando.value = false;
     }
   }
@@ -358,9 +373,8 @@ function volver() {
   });
 }
 
-watch(reporteId, () => {
-  void cargar();
-});
+watch(identidad, () => { procesando.value=false; void cargar(); }, {flush:'sync'});
+onUnmounted(() => {++solicitud;});
 
 onMounted(() => {
   void cargar();
@@ -870,12 +884,21 @@ onMounted(() => {
         <h2>Revisar reporte</h2>
 
         <p class="help-text">
-          Aprobar valida los valores del reporte.
+          Validar comprueba y aprueba todas las aportaciones del indicador y periodo en una sola operación.
           El resultado oficial se calcula cuando
           todas las variables necesarias para
           el período están aprobadas.
         </p>
 
+        <p v-if="reporte.estado === 'enviado' && !reporte.puedeAprobar" role="status">La aprobación queda bloqueada mientras el periodo siga abierto o el contexto no esté habilitado.</p>
+        <section v-if="previsualizacion?.aportaciones?.length" aria-label="Aportaciones para la validación conjunta">
+          <h3>Conjunto que se validará</h3>
+          <article v-for="r in previsualizacion.aportaciones" :key="r.id" class="notes">
+            <h4>{{ r.dependenciaNombre }} · versión {{ r.version }} · {{ r.estado }}</h4>
+            <p v-if="r.observaciones">Observaciones del envío: {{ r.observaciones }}</p>
+            <dl><div v-for="v in r.variables" :key="v.id"><dt>{{ v.codigo }} — {{ v.descripcion }} ({{ v.unidadMedida }})</dt><dd>{{ r.valores[v.id] }}</dd></div></dl>
+          </article>
+        </section>
         <label v-if="puedeRevisar">
           Motivo u observaciones de revisión
 
@@ -920,13 +943,13 @@ onMounted(() => {
           <button
             type="button"
             class="approve"
-            :disabled="procesando"
+            :disabled="procesando || !puedeAprobar"
             @click="revisar('aprobar')"
           >
             {{
               procesando
                 ? 'Procesando…'
-                : 'Aprobar reporte'
+                : 'Validar conjunto y publicar'
             }}
           </button>
         </div>

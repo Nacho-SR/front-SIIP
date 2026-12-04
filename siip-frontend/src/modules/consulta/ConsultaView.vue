@@ -15,7 +15,7 @@ import type {
   CatalogoConsulta,
   FichaConsulta
 } from './data/consulta.types';
-import type { ColorSemaforo } from './data/consulta';
+import { inicioPeriodoEsperado, ultimoCorteCerrado, type ColorSemaforo } from './data/consulta';
 
 interface ResultadoOficial {
   indicadorId: string;
@@ -27,6 +27,7 @@ interface ResultadoOficial {
   semaforo: 'verde' | 'amarillo' | 'rojo' | null;
   motivo: string | null;
   calculadoEn: string;
+  versionPublicacion?: string;
 }
 
 interface IndicadorConsulta extends FichaConsulta {
@@ -71,57 +72,10 @@ const filtros = ref({
 // PERÍODOS
 // ==========================================
 
-function mesActualMexico(): string {
-  const partes = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/Mexico_City',
-    year: 'numeric',
-    month: '2-digit'
-  }).formatToParts(new Date());
-
-  const obtener = (tipo: string) =>
-    partes.find(p => p.type === tipo)?.value ?? '';
-
-  return `${obtener('year')}-${obtener('month')}`;
-}
-
-const corteMaximo = ref(mesActualMexico());
+const corteMaximo = ref(ultimoCorteCerrado());
 const periodoElegido = ref(corteMaximo.value);
-
-const periodoActivo = computed(() => {
-  const periodo = periodoElegido.value;
-
-  return /^\d{4}-(0[1-9]|1[0-2])$/.test(periodo) &&
-    periodo <= corteMaximo.value
-    ? periodo
-    : '';
-});
-
-function inicioNatural(
-  frecuencia: string,
-  mes: string
-): string | null {
-  if (!mes) return null;
-
-  const duraciones: Record<string, number> = {
-    mensual: 1,
-    trimestral: 3,
-    semestral: 6,
-    anual: 12
-  };
-
-  const duracion =
-    duraciones[frecuencia.trim().toLowerCase()];
-
-  if (!duracion) return null;
-
-  const [anio, numeroMes] = mes.split('-').map(Number);
-
-  const primerMes =
-    Math.floor((numeroMes - 1) / duracion) *
-    duracion + 1;
-
-  return `${anio}-${String(primerMes).padStart(2, '0')}-01`;
-}
+const periodoActivo = computed(() => /^\d{4}-(0[1-9]|1[0-2])$/.test(periodoElegido.value)
+  && periodoElegido.value <= corteMaximo.value ? periodoElegido.value : '');
 
 // ==========================================
 // FICHA TÉCNICA
@@ -185,7 +139,7 @@ async function cargarCatalogo() {
     return;
   }
 
-  corteMaximo.value = mesActualMexico();
+  corteMaximo.value = ultimoCorteCerrado();
 
   if (periodoElegido.value > corteMaximo.value) {
     periodoElegido.value = corteMaximo.value;
@@ -200,7 +154,7 @@ async function cargarCatalogo() {
         ),
         api.get<{ resultados: ResultadoOficial[] }>(
           '/operacion/resultados',
-          { signal: controlador.signal }
+          { signal: controlador.signal, params: { corte: periodoActivo.value || undefined } }
         )
       ]);
 
@@ -265,6 +219,8 @@ watch(
   { flush: 'sync' }
 );
 
+watch(periodoElegido, () => { void cargarCatalogo(); });
+
 onMounted(() => {
   void cargarCatalogo();
 
@@ -305,7 +261,7 @@ const resultadosPorClavePeriodo = computed(() => {
 
 const indicadores = computed<IndicadorConsulta[]>(() =>
   indicadoresCatalogo.value.map(indicador => {
-    const esperado = inicioNatural(
+    const esperado = inicioPeriodoEsperado(
       indicador.frecuencia,
       periodoActivo.value
     );
@@ -346,7 +302,7 @@ const indicadores = computed<IndicadorConsulta[]>(() =>
         : errorResultados.value
           ? 'No se pudo verificar la publicación oficial.'
           : 'Sin resultado oficial publicado para este período.',
-      versionPublicacion: null,
+      versionPublicacion: publicado?.versionPublicacion ?? null,
       versionRegla: publicado
         ? String(publicado.metodologiaVersion)
         : null

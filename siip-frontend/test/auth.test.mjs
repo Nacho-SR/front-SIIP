@@ -161,7 +161,8 @@ async function renderComponent(component, preparar, props = {}) {
 }
 
 test('seleccionar una agrupación conserva las otras ocho opciones del selector', async () => {
-  const { state, html } = await renderComponent(DashboardView, state => { state.agrupacionSeleccionada = 1; });
+  auth.user=usuario;
+  const { state, html } = await renderComponent(DashboardView, state => { state.cargando=false; state.catalogo = Array.from({length:8},(_,i)=>({id:String(i+1),agrupacion:`${i+1}. Grupo`,activo:false})); state.agrupacionSeleccionada = 1; });
   assert.equal(state.agrupacionesFiltradas.length, 1);
   const selector = html.match(/<select[^>]*id="filtro-agrupacion"[^>]*>[\s\S]*?<\/select>/)?.[0];
   assert.ok(selector);
@@ -280,6 +281,14 @@ test('401 de sesión expirada limpia identidad y redirige al login sin DELETE', 
   assert.equal(auth.isAuthenticated, false);
   assert.equal(router.currentRoute.value.name, 'Login');
   assert.equal(requests.some(({ method }) => method === 'delete'), false);
+});
+
+test('dos respuestas 401 simultáneas hacen una sola redirección válida',async()=>{
+  auth.user=usuario;auth.initialized=true;await router.replace('/captura');
+  responses.push({status:401,data:{codigo:'NO_AUTENTICADO'}},{status:401,data:{codigo:'NO_AUTENTICADO'}},{data:anonymous});
+  const redirected=new Promise(resolve=>{const remove=router.afterEach((to,_from,failure)=>{if(to.name==='Login'&&!failure){remove();resolve();}});});
+  await Promise.allSettled([api.get('/primera'),api.get('/segunda')]);await redirected;
+  assert.equal(router.currentRoute.value.name,'Login');assert.equal(auth.user,null);
 });
 
 test('logout renueva CSRF y revoca la sesión antes de limpiar el estado', async () => {
@@ -565,7 +574,7 @@ test('la navegación administrativa reconoce la sección de indicadores al crear
   const { state, html } = await renderComponent(AdminView);
   assert.equal(state.activa('/administrador/indicadores'), true);
   assert.equal(state.activa('/administrador/usuarios'), false);
-  assert.deepEqual(state.secciones.map(s => s.nombre), ['Usuarios', 'Dependencias', 'Indicadores', 'Agrupaciones Temáticas', 'Familias']);
+  assert.deepEqual(state.secciones.map(s => s.nombre), ['Usuarios', 'Dependencias', 'Indicadores', 'Agrupaciones Temáticas', 'Familias', 'Respaldos por período']);
   assert.match(html, /aria-label="Secciones de administración"/);
   assert.match(html, /administrador\/usuarios/);
   assert.match(html, /administrador\/dependencias/);

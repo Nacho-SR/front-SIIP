@@ -83,6 +83,12 @@ test('el corte mensual resuelve periodos naturales de las cuatro frecuencias', (
   }
 });
 
+test('el inicio de periodo para resultados conserva el último corte completo',()=>{
+  for(const [f,c,inicio] of [['Mensual','2026-02','2026-02-01'],['Trimestral','2026-02','2025-10-01'],['Trimestral','2026-04','2026-01-01'],['Semestral','2026-05','2025-07-01'],['Semestral','2026-06','2026-01-01'],['Anual','2026-11','2025-01-01'],['Anual','2026-12','2026-01-01']]){
+    assert.equal(modelo.inicioPeriodoEsperado(f,c),inicio);
+  }
+});
+
 test('el último mes cerrado respeta America/Mexico_City, incluido el cambio de año', () => {
   assert.equal(modelo.ultimoCorteCerrado(new Date('2027-01-01T05:59:59.999Z')), '2026-11');
   assert.equal(modelo.ultimoCorteCerrado(new Date('2027-01-01T06:00:00Z')), '2026-12');
@@ -200,7 +206,7 @@ test('Consulta lee solo su API, conserva fichas inactivas y nunca resultados del
     getItem() { assert.fail('No leer resultados del prototipo'); }, setItem() { assert.fail('Solo lectura'); },
   } });
   try {
-    api.defaults.adapter = async config => { requests.push(config); return { status: 200, data, headers: {}, config }; };
+    api.defaults.adapter = async config => { requests.push(config); return { status: 200, data: config.url==='/operacion/resultados'?{resultados:[]}:data, headers: {}, config }; };
     await state.cargarCatalogo();
     assert.deepEqual(state.indicadoresCatalogo, data.indicadores);
     const { html, state: loaded } = await vista(s => {
@@ -208,12 +214,12 @@ test('Consulta lee solo su API, conserva fichas inactivas y nunca resultados del
     });
     assert.match(html, /REGISTRO_REAL_API/);
     assert.match(html, /Sin activar/);
-    assert.match(html, /Sin resultados publicados disponibles/);
+    assert.match(html, /Sin resultado oficial publicado/);
     assert.doesNotMatch(html, /Datos de demostración|índice informativo|Color temático pendiente/);
     assert.equal(loaded.indicadores[0].valorValidado, null);
     assert.equal(loaded.indicadores[0].semaforo, null);
     assert.equal(loaded.alertasGenerales.gris, 0);
-    assert.equal(requests.length, 1);
+    assert.equal(requests.length, 2);
     assert.equal(requests[0].url, '/consulta/indicadores');
     assert.equal(requests[0].method, 'get');
     assert.equal(requests[0].params, undefined);
@@ -244,7 +250,7 @@ test('búsqueda sin acentos y filtros conservan los grupos y el total del catál
 });
 
 test('distingue carga, vacío, ausencia de asignación y filtros sin coincidencias', async () => {
-  assert.match((await vista(s => { s.cargando = true; s.indicadoresCatalogo = []; })).html, /Cargando el catálogo/);
+  assert.match((await vista(s => { s.cargando = true; s.indicadoresCatalogo = []; })).html, /Cargando catálogo y resultados/);
   assert.match((await vista(s => { s.indicadoresCatalogo = []; })).html, /Todavía no hay indicadores registrados/);
   assert.match((await vista(s => { s.filtros.busqueda = 'inexistente'; })).html, /No se encontraron indicadores/);
   useAuthStore().user = { id: '2', rol: 'captura', dependencia_id: '7' };
@@ -269,7 +275,7 @@ test('el error limpia catálogo/ficha previa, escapa detalles y permite reintent
 
 test('no mezcla respuestas atrasadas o datos de una sesión anterior', async () => {
   const pending = [];
-  api.defaults.adapter = config => new Promise(resolve => pending.push(data => resolve({ status: 200, data, headers: {}, config })));
+  api.defaults.adapter = config => config.url==='/operacion/resultados'?Promise.resolve({status:200,data:{resultados:[]},headers:{},config}):new Promise(resolve => pending.push(data => resolve({ status: 200, data, headers: {}, config })));
   const { state } = await vista();
   const first = state.cargarCatalogo(); await setImmediate();
   const second = state.cargarCatalogo(); await setImmediate();

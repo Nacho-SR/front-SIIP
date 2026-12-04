@@ -3,11 +3,14 @@
 import {
   computed,
   onMounted,
+  onUnmounted,
+  watch,
   ref
 } from 'vue';
 import { useRouter } from 'vue-router';
 import axios from 'axios';
 import api from '../../core/api';
+import { useAuthStore } from '../../store/auth.store';
 
 interface ReporteSeguimiento {
   id: string;
@@ -23,7 +26,10 @@ interface ReporteSeguimiento {
   creadoEn: string;
 }
 
-const router = useRouter();
+const router = useRouter(),auth = useAuthStore();
+const identidad = computed(() => [auth.user?.id,auth.user?.rol,auth.user?.dependencia_id].join(':'));
+const cursor=ref<string|null>(null);
+let solicitud=0;
 
 const reportes = ref<ReporteSeguimiento[]>([]);
 const busqueda = ref('');
@@ -61,27 +67,19 @@ function formatearFecha(fecha: string) {
   }).format(new Date(fecha));
 }
 
-async function cargarExpedientes() {
-  cargando.value = true;
-  error.value = '';
-
-  try {
-    const { data } = await api.get<{
-      reportes: ReporteSeguimiento[];
-    }>('/operacion/seguimiento/reportes');
-
-    reportes.value = data.reportes;
-
-  } catch (cause) {
-    error.value =
-      axios.isAxiosError(cause) &&
-      typeof cause.response?.data?.detail === 'string'
-        ? cause.response.data.detail
-        : 'No se pudo cargar la bandeja de Seguimiento.';
-  } finally {
-    cargando.value = false;
-  }
+async function cargarExpedientes(mas=false) {
+  if (!auth.isRevisor) return;
+  const actual=++solicitud,sesion=identidad.value;cargando.value=true;error.value='';
+  if(!mas){reportes.value=[];cursor.value=null;}
+  try{const {data}=await api.get<{reportes:ReporteSeguimiento[];siguienteCursor:string|null}>('/operacion/seguimiento/reportes',{params:{cursor:mas?cursor.value??undefined:undefined}});
+    if(actual!==solicitud||sesion!==identidad.value)return;
+    if(!Array.isArray(data.reportes))throw new Error('Bandeja inválida.');
+    reportes.value=mas?[...reportes.value,...data.reportes.filter(r=>!reportes.value.some(x=>x.id===r.id))]:data.reportes;cursor.value=data.siguienteCursor;
+  }catch(cause){if(actual===solicitud&&sesion===identidad.value)error.value=axios.isAxiosError(cause)?cause.response?.data?.detail??'No se pudo cargar la bandeja.':'Bandeja inválida.';
+  }finally{if(actual===solicitud)cargando.value=false;}
 }
+watch(identidad,()=>{reportes.value=[];cursor.value=null;++solicitud;void cargarExpedientes();},{flush:'sync'});
+onUnmounted(()=>{++solicitud;});
 
 function abrirExpediente(id: string) {
   void router.push({
@@ -143,7 +141,7 @@ onMounted(() => {
           type="button"
           class="refresh-button"
           :disabled="cargando"
-          @click="cargarExpedientes"
+          @click="cargarExpedientes(false)"
         >
           {{
             cargando
@@ -171,10 +169,10 @@ onMounted(() => {
 
       <div class="results-count">
         {{ reportesFiltrados.length }}
-        reportes pendientes
+        reportes pendientes cargados
       </div>
 
-      <div class="table-wrapper">
+      <div class="table-wrapper" tabindex="0" role="region" aria-label="Reportes pendientes de revisión">
         <table>
           <thead>
             <tr>
@@ -253,6 +251,7 @@ onMounted(() => {
           </tbody>
         </table>
       </div>
+      <button v-if="cursor" type="button" class="btn-secundario" :disabled="cargando" @click="cargarExpedientes(true)">Cargar más reportes pendientes</button>
     </section>
   </div>
 </template>

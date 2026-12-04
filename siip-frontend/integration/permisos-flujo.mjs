@@ -78,8 +78,16 @@ beforeEach(async t => {
     correo: `cuenta${id}@example.test`, password_hash, activo: true, dependencia_activa: dependencia_id ? true : null }));
   sqlCalls = []; adminCalls = []; cookie = '';
   // Doble de PostgreSQL: no ejecuta SQL; comprueba sus filtros y devuelve filas de varias dependencias.
-  const pool = { async query(sql, params) {
+  const pool = { async query(sql, params=[]) {
     sqlCalls.push({ sql, params });
+    if(sql.includes("AS hoy")) return {rows:[{hoy:'2026-11-23'}]};
+    if(sql.includes('FROM reportes_operativos r')) {
+      assert.equal(params[0],auth.user.dependencia_id);assert.match(sql,/r.dependencia_id=\$1/);return {rows:[]};
+    }
+    if(sql.includes('FROM resultados_indicadores r')) {
+      assert.equal(params[1],auth.user.rol==='captura'?auth.user.dependencia_id:null);
+      assert.match(sql,/v.dependencia_id=\$2::bigint/);return {rows:[]};
+    }
     assert.equal(params.length, 1);
     if (sql.includes('COALESCE(')) {
       assert.match(sql, /\$1::bigint IS NULL OR EXISTS/);
@@ -102,7 +110,7 @@ beforeEach(async t => {
   app = await buildApp(envSchema.parse({ FRONTEND_ORIGIN: origin, SESSION_SECRET: 'synthetic-flow-secret-with-more-than-32-characters' }), {
     repository: { async findByCorreo(correo) { return accounts.find(a => a.correo === correo) ?? null; },
       async findById(id) { return accounts.find(a => a.id === id) ?? null; } },
-    sessionStore: new session.MemoryStore(),
+    sessionStore: new session.MemoryStore(), reportesPool:pool,
     bandeja: createBandejaRepository(pool, () => new Date('2026-11-23T12:00:00Z')),
     consulta: createConsultaRepository(pool),
     users: { listUsers: read('usuarios', []), listDependencies: read('dependencias', dependencies) },
@@ -217,7 +225,7 @@ for (const [id, expected] of [['1', 1], ['2', 2], ['3', 2], ['4', 2], ['5', 2], 
     }, ConsultaView);
     assert.equal(rendered.state.alertasGenerales.gris, 0);
     assert.equal(rendered.state.indicadores.every(i => i.valorValidado === null && i.semaforo === null), true);
-    assert.match(rendered.html, /no hay resultados publicados disponibles/);
+    assert.match(rendered.html, /No hay resultados oficiales disponibles/);
     assert.doesNotMatch(rendered.html, /Datos de demostración|índice informativo/);
     if (expected) {
       rendered.state.abrirFicha(rendered.state.indicadores[0]);
@@ -307,7 +315,7 @@ test('bandeja vacía y revocación: no conserva asignaciones al desactivar cuent
   await login('6');
   const empty = await render(); await empty.state.cargarBandeja();
   assert.deepEqual(empty.state.bandeja.indicadores, []);
-  assert.match((await render(s => { s.cargando = false; s.bandeja = empty.state.bandeja; })).html, /Aún no hay variables asignadas/);
+  assert.match((await render(s => { s.cargando = false; s.bandeja = empty.state.bandeja; })).html, /No hay variables asignadas/);
   for (const field of ['activo', 'dependencia_activa']) {
     accounts[0][field] = true;
     await login('1'); await router.replace('/captura');

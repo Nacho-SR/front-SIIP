@@ -25,14 +25,6 @@ import type {
 
 import { HttpError } from './shared/http-error.js';
 
-import {
-  semaforoRoutes
-} from './modules/indicadores/semaforo.routes.js';
-
-import type {
-  SemaforoRepository
-} from './modules/indicadores/repositories/semaforo.repository.js';
-
 // ============================================
 // USUARIOS Y DEPENDENCIAS
 // ============================================
@@ -127,7 +119,6 @@ type AppDependencies = AuthDependencies & {
   activaciones?: ActivacionRepository;
   bandeja?: BandejaRepository;
   consulta?: ConsultaRepository;
-  semaforo?: SemaforoRepository;
   reportesPool?: Pool;
 };
 
@@ -328,11 +319,6 @@ export async function buildApp(
       await api.register(consultaRoutes, {
         prefix: '/consulta',
         repository: auth?.consulta
-      });
-
-      await api.register(semaforoRoutes, {
-        prefix: '/indicadores',
-        repository: auth?.semaforo
       });
 
       await api.register(reportesRoutes, {

@@ -37,5 +37,5 @@ export function inicioPeriodoValido(fecha: string, frecuencia: Frecuencia) {
   return year! >= 1900 && year! <= 9999 && month! >= 1 && month! <= 12 && day === 1 && (month! - 1) % meses[frecuencia] === 0;
 }
 export function minimoInicio(frecuencia: Frecuencia, now: Date) {
-  return periodoNatural(fechaMexico(now), frecuencia).inicio;
+  return siguientePeriodo(fechaMexico(now), frecuencia);
 }

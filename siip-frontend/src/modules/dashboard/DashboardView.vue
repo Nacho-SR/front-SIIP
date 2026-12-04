@@ -1,10 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import axios from 'axios';
+import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import api from '../../core/api';
+import { useCatalogoEstadisticas } from './composables/useCatalogoEstadisticas';
 import { useAuthStore } from '../../store/auth.store';
-import type { CatalogoConsulta, FichaConsulta } from '../consulta/data/consulta.types';
 import AgrupacionesChart from '../dashboard/components/AgrupacionesChart.vue';
 
 interface AgrupacionEstadistica {
@@ -15,79 +13,8 @@ interface AgrupacionEstadistica {
 
 const router = useRouter();
 const auth = useAuthStore();
-const catalogo = ref<FichaConsulta[]>([]);
-const cargando = ref(true);
-const error = ref('');
-const identidad = computed(() =>
-  `${auth.user?.id}:${auth.user?.rol}:${auth.user?.dependencia_id}`
-);
+const {catalogo,cargando,error,cargarEstadisticas} = useCatalogoEstadisticas();
 const agrupacionSeleccionada = ref<number | null>(null);
-
-let solicitud = 0;
-let controlador: AbortController | undefined;
-
-function mensajeError(causa: unknown): string {
-  if (axios.isAxiosError(causa) && typeof causa.response?.data?.detail === 'string') {
-    return causa.response.data.detail;
-  }
-  return 'No se pudo cargar el catálogo institucional. Intenta de nuevo.';
-}
-
-async function cargarEstadisticas() {
-  const actual = ++solicitud;
-  const sesion = identidad.value;
-  controlador?.abort();
-  controlador = new AbortController();
-  cargando.value = Boolean(auth.user);
-  error.value = '';
-  catalogo.value = [];
-
-  if (!auth.user) {
-    cargando.value = false;
-    return;
-  }
-
-  try {
-    const { data } = await api.get<CatalogoConsulta>(
-      '/consulta/indicadores',
-      { signal: controlador.signal }
-    );
-    if (!Array.isArray(data.indicadores)) {
-      throw new Error('El servidor devolvió un catálogo inválido.');
-    }
-    if (actual !== solicitud || sesion !== identidad.value) return;
-    catalogo.value = data.indicadores;
-  } catch (causa) {
-    if (actual !== solicitud || sesion !== identidad.value || axios.isCancel(causa)) return;
-    error.value = causa instanceof Error && !axios.isAxiosError(causa)
-      ? causa.message
-      : mensajeError(causa);
-  } finally {
-    if (actual === solicitud) cargando.value = false;
-  }
-}
-
-function refrescarAlVolver() {
-  if (document.visibilityState === 'visible') void cargarEstadisticas();
-}
-
-watch(identidad, () => {
-  agrupacionSeleccionada.value = null;
-  void cargarEstadisticas();
-}, { flush: 'sync' });
-
-onMounted(() => {
-  void cargarEstadisticas();
-  window.addEventListener('focus', cargarEstadisticas);
-  document.addEventListener('visibilitychange', refrescarAlVolver);
-});
-
-onUnmounted(() => {
-  ++solicitud;
-  controlador?.abort();
-  window.removeEventListener('focus', cargarEstadisticas);
-  document.removeEventListener('visibilitychange', refrescarAlVolver);
-});
 
 function normalizarNombre(nombre: string): string {
   return nombre.trim().replace(/^\d+[.\s-]*/, '').trim();
