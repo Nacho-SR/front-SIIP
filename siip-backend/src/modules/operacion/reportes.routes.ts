@@ -1,3 +1,4 @@
+
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import { Decimal } from 'decimal.js';
@@ -6,29 +7,23 @@ import { z } from 'zod';
 import { HttpError } from '../../shared/http-error.js';
 import { requireRoles } from '../auth/guards/auth.guard.js';
 import { idSchema } from '../auth/schemas/auth.schema.js';
-
 import {
   entradaDecimalSchema
 } from '../evaluacion/services/calculo.service.js';
-
 import {
   reglaMetodologiaSchema,
   contextoMetodologiaSchema
 } from '../indicadores/schemas/metodologia.schema.js';
-
 import {
   simularPorcentaje
 } from '../indicadores/services/metodologia.service.js';
-
 import {
   simularMetodologiaConfigurable,
   pendientesMetodologia
 } from '../indicadores/services/metodologia-configurable.service.js';
-
 import {
   operandosCalculo
 } from '../indicadores/schemas/regla-configurable.schema.js';
-
 import {
   inicioPeriodoValido,
   type Frecuencia
@@ -38,10 +33,6 @@ const D = Decimal.clone({
   precision: 100,
   rounding: Decimal.ROUND_HALF_UP
 });
-
-// ============================================
-// ESQUEMAS
-// ============================================
 
 const periodoSchema = z.string().regex(
   /^\d{4}-\d{2}-\d{2}$/
@@ -66,10 +57,7 @@ const revisionSchema = z.strictObject({
   decision: z.enum(['aprobar', 'observar']),
   motivo: z.string().trim().max(2000).default('')
 }).superRefine((datos, ctx) => {
-  if (
-    datos.decision === 'observar' &&
-    !datos.motivo
-  ) {
+  if (datos.decision === 'observar' && !datos.motivo) {
     ctx.addIssue({
       code: 'custom',
       path: ['motivo'],
@@ -117,10 +105,6 @@ type Resultado = {
   motivo: string | null;
 };
 
-// ============================================
-// HELPERS
-// ============================================
-
 function fallo(
   status: number,
   codigo: string,
@@ -132,11 +116,7 @@ function fallo(
 async function obtenerIndicador(
   db: PoolClient,
   indicadorId: string
-) {
-  // Bloquear el indicador serializa las
-  // aprobaciones concurrentes de un
-  // mismo indicador y período.
-
+): Promise<IndicadorRow> {
   const { rows } = await db.query<IndicadorRow>(
     `
     SELECT activo, periodicidad
@@ -158,18 +138,37 @@ async function obtenerIndicador(
   return rows[0];
 }
 
+async function leerIndicador(
+  db: PoolClient,
+  indicadorId: string
+): Promise<IndicadorRow> {
+  const { rows } = await db.query<IndicadorRow>(
+    `
+    SELECT activo, periodicidad
+    FROM indicadores
+    WHERE id = $1
+    `,
+    [indicadorId]
+  );
+
+  if (!rows[0]) {
+    fallo(
+      404,
+      'INDICADOR_NO_ENCONTRADO',
+      'El indicador no existe.'
+    );
+  }
+
+  return rows[0];
+}
+
 async function obtenerActivacion(
   db: PoolClient,
   indicadorId: string,
   periodoInicio: string,
   frecuencia: Frecuencia
-) {
-  if (
-    !inicioPeriodoValido(
-      periodoInicio,
-      frecuencia
-    )
-  ) {
+): Promise<ActivacionRow> {
+  if (!inicioPeriodoValido(periodoInicio, frecuencia)) {
     fallo(
       422,
       'PERIODO_INVALIDO',
@@ -177,47 +176,36 @@ async function obtenerActivacion(
     );
   }
 
-  const { rows } =
-    await db.query<ActivacionRow>(
-      `
-      SELECT
-        m.id::text AS metodologia_id,
-        m.version,
-        m.contexto,
-
-        CASE
-          WHEN m.tipo = 'configurable'
-            THEN to_jsonb(m)->'configuracion'
-          ELSE jsonb_build_object(
-            'tipo', m.tipo,
-            'numeradorId',
-              m.numerador_id::text,
-            'denominadorId',
-              m.denominador_id::text,
-            'amarilloDesde',
-              m.amarillo_desde::float8,
-            'verdeDesde',
-              m.verde_desde::float8
-          )
-        END AS regla
-
-      FROM activaciones_indicador a
-
-      JOIN metodologias_indicador m
-        ON m.id = a.metodologia_id
-
-      WHERE a.indicador_id = $1
-        AND a.primer_periodo <= $2::date
-        AND a.desactivado_en IS NULL
-
-      ORDER BY
-        a.primer_periodo DESC,
-        a.id DESC
-
-      LIMIT 1
-      `,
-      [indicadorId, periodoInicio]
-    );
+  const { rows } = await db.query<ActivacionRow>(
+    `
+    SELECT
+      m.id::text AS metodologia_id,
+      m.version,
+      m.contexto,
+      CASE
+        WHEN m.tipo = 'configurable'
+          THEN to_jsonb(m)->'configuracion'
+        ELSE jsonb_build_object(
+          'tipo', m.tipo,
+          'numeradorId', m.numerador_id::text,
+          'denominadorId', m.denominador_id::text,
+          'amarilloDesde', m.amarillo_desde::float8,
+          'verdeDesde', m.verde_desde::float8
+        )
+      END AS regla
+    FROM activaciones_indicador a
+    JOIN metodologias_indicador m
+      ON m.id = a.metodologia_id
+    WHERE a.indicador_id = $1
+      AND a.primer_periodo <= $2::date
+      AND a.desactivado_en IS NULL
+    ORDER BY
+      a.primer_periodo DESC,
+      a.id DESC
+    LIMIT 1
+    `,
+    [indicadorId, periodoInicio]
+  );
 
   if (!rows[0]) {
     fallo(
@@ -233,7 +221,7 @@ async function obtenerActivacion(
 async function obtenerVariables(
   db: PoolClient,
   indicadorId: string
-) {
+): Promise<VariableRow[]> {
   const { rows } = await db.query<VariableRow>(
     `
     SELECT
@@ -253,7 +241,7 @@ function validarValores(
   variables: VariableRow[],
   dependenciaId: string,
   valores: Valores
-) {
+): void {
   const asignadas = variables.filter(
     variable =>
       variable.dependencia_id === dependenciaId
@@ -275,7 +263,7 @@ function validarValores(
       variable => valores[variable.id] === undefined
     ) ||
     recibidas.some(
-      id => !asignadas.some(v => v.id === id)
+      id => !asignadas.some(variable => variable.id === id)
     )
   ) {
     fallo(
@@ -309,7 +297,7 @@ async function auditar(
   anterior: string | null,
   nuevo: string,
   detalle: object = {}
-) {
+): Promise<void> {
   await db.query(
     `
     INSERT INTO auditoria_reportes (
@@ -320,9 +308,7 @@ async function auditar(
       estado_nuevo,
       detalle
     )
-    VALUES (
-      $1, $2, $3, $4, $5, $6::jsonb
-    )
+    VALUES ($1, $2, $3, $4, $5, $6::jsonb)
     `,
     [
       reporteId,
@@ -336,18 +322,23 @@ async function auditar(
 }
 
 // ============================================
-// CALCULAR DESPUÉS DE APROBAR
+// MOTOR COMPARTIDO
 // ============================================
 
-async function publicarSiCompleto(
+async function evaluarPeriodo(
   db: PoolClient,
   indicadorId: string,
   periodoInicio: string,
-  frecuencia: Frecuencia
-): Promise<boolean> {
-  // La misma transacción que aprueba
-  // intentará crear el resultado oficial.
-
+  frecuencia: Frecuencia,
+  reportePreliminarId?: string
+): Promise<{
+  estado: 'calculado' | 'incompleto' | 'no_disponible';
+  resultado: Resultado | null;
+  motivo: string | null;
+  faltantes: string[];
+  version: number;
+  metodologiaId: string;
+}> {
   const activacion = await obtenerActivacion(
     db,
     indicadorId,
@@ -376,21 +367,20 @@ async function publicarSiCompleto(
       regla.denominadorId
     ];
   } else {
-    // No se habilitan reglas con antecedentes,
-    // referencias ni historiales que todavía
-    // requieren integración operativa.
-
     const pendientes = pendientesMetodologia(
       regla,
       contexto
     );
 
     if (pendientes.length) {
-      fallo(
-        409,
-        'METODOLOGIA_NO_OPERABLE',
-        pendientes.join(' ')
-      );
+      return {
+        estado: 'no_disponible',
+        resultado: null,
+        motivo: pendientes.join(' '),
+        faltantes: [],
+        version: activacion.version,
+        metodologiaId: activacion.metodologia_id
+      };
     }
 
     const operandos = Object.values(
@@ -402,11 +392,14 @@ async function publicarSiCompleto(
         operando => operando.origen !== 'periodica'
       )
     ) {
-      fallo(
-        409,
-        'FUENTES_PENDIENTES',
-        'Falta integrar antecedentes o referencias.'
-      );
+      return {
+        estado: 'no_disponible',
+        resultado: null,
+        motivo: 'El cálculo requiere fuentes históricas o referencias no integradas.',
+        faltantes: [],
+        version: activacion.version,
+        metodologiaId: activacion.metodologia_id
+      };
     }
 
     requeridas = operandos.map(
@@ -435,6 +428,21 @@ async function publicarSiCompleto(
     );
   }
 
+  const parametros: string[] = [
+    indicadorId,
+    periodoInicio
+  ];
+
+  let filtroPreliminar = '';
+
+  if (reportePreliminarId) {
+    parametros.push(reportePreliminarId);
+
+    filtroPreliminar = `
+      OR id = $3
+    `;
+  }
+
   const { rows } = await db.query<ReporteRow>(
     `
     SELECT
@@ -445,55 +453,60 @@ async function publicarSiCompleto(
         AS periodo_inicio,
       valores,
       estado
-
     FROM reportes_operativos
-
     WHERE indicador_id = $1
       AND periodo_inicio = $2::date
-      AND estado = 'aprobado'
+      AND (
+        estado = 'aprobado'
+        ${filtroPreliminar}
+      )
     `,
-    [indicadorId, periodoInicio]
+    parametros
   );
 
-  const aprobados = new Map<string, string>();
+  const disponibles = new Map<string, string>();
 
   for (const reporte of rows) {
     for (const [id, valor] of Object.entries(
       reporte.valores
     )) {
       const variable = variables.find(
-        v => v.id === id
+        item => item.id === id
       );
 
       if (
         variable?.dependencia_id ===
           reporte.dependencia_id
       ) {
-        aprobados.set(id, valor);
+        disponibles.set(id, valor);
       }
     }
   }
 
-  // La falta de valores aprobados no es
-  // un error: simplemente aún no se publica.
+  const faltantes = idsRequeridos.filter(
+    id => !disponibles.has(id)
+  );
 
-  if (
-    idsRequeridos.some(
-      id => !aprobados.has(id)
-    )
-  ) {
-    return false;
+  if (faltantes.length) {
+    return {
+      estado: 'incompleto',
+      resultado: null,
+      motivo: 'Faltan variables aprobadas para completar el cálculo.',
+      faltantes,
+      version: activacion.version,
+      metodologiaId: activacion.metodologia_id
+    };
   }
 
   let resultado: Resultado;
 
   if (regla.tipo === 'porcentaje_parte_total') {
     const numerador = new D(
-      aprobados.get(regla.numeradorId)!
+      disponibles.get(regla.numeradorId)!
     );
 
     const denominador = new D(
-      aprobados.get(regla.denominadorId)!
+      disponibles.get(regla.denominadorId)!
     );
 
     if (
@@ -508,18 +521,16 @@ async function publicarSiCompleto(
       fallo(
         422,
         'CONTEOS_INVALIDOS',
-        'Los valores aprobados no cumplen las reglas de parte y total.'
+        'Los valores no cumplen las reglas de parte y total.'
       );
     }
 
     resultado = simularPorcentaje({
-      versionVariables:
-        contexto.versionVariables,
+      versionVariables: contexto.versionVariables,
       regla,
       numerador: numerador.toNumber(),
       denominador: denominador.toNumber()
     });
-
   } else {
     const operandos = operandosCalculo(
       regla.calculo
@@ -527,36 +538,73 @@ async function publicarSiCompleto(
 
     const valoresCalculo: Valores = {};
 
-    for (
-      const [campo, origen] of
-      Object.entries(operandos)
-    ) {
+    for (const [campo, origen] of Object.entries(
+      operandos
+    )) {
       if (origen.origen !== 'periodica') {
         fallo(
           409,
           'FUENTE_NO_DISPONIBLE',
-          'El operando requiere una fuente no integrada.'
+          'La metodología requiere una fuente no integrada.'
         );
       }
 
       valoresCalculo[campo] =
-        aprobados.get(origen.variableId)!;
+        disponibles.get(origen.variableId)!;
     }
 
     resultado = simularMetodologiaConfigurable({
-      versionVariables:
-        contexto.versionVariables,
+      versionVariables: contexto.versionVariables,
       regla,
       valores: valoresCalculo,
       historial: []
     });
   }
 
-  // No sobrescribir resultados oficiales
-  // existentes. Las correcciones posteriores
-  // requerirán un flujo versionado.
+  return {
+    estado: 'calculado',
+    resultado,
+    motivo: resultado.motivo,
+    faltantes: [],
+    version: activacion.version,
+    metodologiaId: activacion.metodologia_id
+  };
+}
 
-  await db.query(
+// ============================================
+// PUBLICACIÓN OFICIAL
+// ============================================
+
+async function publicarSiCompleto(
+  db: PoolClient,
+  indicadorId: string,
+  periodoInicio: string,
+  frecuencia: Frecuencia
+): Promise<boolean> {
+  const evaluacion = await evaluarPeriodo(
+    db,
+    indicadorId,
+    periodoInicio,
+    frecuencia
+  );
+
+  if (evaluacion.estado === 'incompleto') {
+    return false;
+  }
+
+  if (
+    evaluacion.estado === 'no_disponible' ||
+    !evaluacion.resultado
+  ) {
+    fallo(
+      409,
+      'METODOLOGIA_NO_OPERABLE',
+      evaluacion.motivo ||
+      'No es posible calcular el indicador.'
+    );
+  }
+
+  const { rowCount } = await db.query(
     `
     INSERT INTO resultados_indicadores (
       indicador_id,
@@ -567,9 +615,7 @@ async function publicarSiCompleto(
       semaforo,
       motivo
     )
-    VALUES (
-      $1, $2::date, $3, $4, $5, $6, $7
-    )
+    VALUES ($1, $2::date, $3, $4, $5, $6, $7)
     ON CONFLICT (
       indicador_id,
       periodo_inicio
@@ -578,19 +624,19 @@ async function publicarSiCompleto(
     [
       indicadorId,
       periodoInicio,
-      activacion.metodologia_id,
-      activacion.version,
-      resultado.valor,
-      resultado.semaforo,
-      resultado.motivo
+      evaluacion.metodologiaId,
+      evaluacion.version,
+      evaluacion.resultado.valor,
+      evaluacion.resultado.semaforo,
+      evaluacion.resultado.motivo
     ]
   );
 
-  return true;
+  return rowCount === 1;
 }
 
 // ============================================
-// REGISTRAR RUTAS
+// RUTAS
 // ============================================
 
 export async function reportesRoutes(
@@ -602,7 +648,7 @@ export async function reportesRoutes(
   const pool = options.pool;
 
   // ==========================================
-  // ENVIAR / REENVIAR CAPTURA
+  // ENVIAR CAPTURA
   // ==========================================
 
   app.post<{
@@ -669,13 +715,10 @@ export async function reportesRoutes(
           indicador.periodicidad
         );
 
-        const fecha = await db.query<{
-          hoy: string;
-        }>(
+        const fecha = await db.query<{ hoy: string }>(
           `
           SELECT to_char(
-            now() AT TIME ZONE
-              'America/Mexico_City',
+            now() AT TIME ZONE 'America/Mexico_City',
             'YYYY-MM-DD'
           ) AS hoy
           `
@@ -723,31 +766,28 @@ export async function reportesRoutes(
           );
         }
 
-        const existente =
-          await db.query<ReporteRow>(
-            `
-            SELECT
-              id::text,
-              indicador_id::text,
-              dependencia_id::text,
-              to_char(
-                periodo_inicio,
-                'YYYY-MM-DD'
-              ) AS periodo_inicio,
-              valores,
-              estado
-            FROM reportes_operativos
-            WHERE indicador_id = $1
-              AND dependencia_id = $2
-              AND periodo_inicio = $3::date
-            FOR UPDATE
-            `,
-            [
-              datos.indicadorId,
-              dependenciaId,
-              datos.periodoInicio
-            ]
-          );
+        const existente = await db.query<ReporteRow>(
+          `
+          SELECT
+            id::text,
+            indicador_id::text,
+            dependencia_id::text,
+            to_char(periodo_inicio, 'YYYY-MM-DD')
+              AS periodo_inicio,
+            valores,
+            estado
+          FROM reportes_operativos
+          WHERE indicador_id = $1
+            AND dependencia_id = $2
+            AND periodo_inicio = $3::date
+          FOR UPDATE
+          `,
+          [
+            datos.indicadorId,
+            dependenciaId,
+            datos.periodoInicio
+          ]
+        );
 
         let reporteId: string;
         let accion: 'enviar' | 'reenviar';
@@ -789,7 +829,6 @@ export async function reportesRoutes(
               actorId
             ]
           );
-
         } else {
           anterior = null;
           accion = 'enviar';
@@ -842,7 +881,6 @@ export async function reportesRoutes(
           mensaje:
             'Reporte enviado a Seguimiento. Aún no tiene semaforización oficial.'
         });
-
       } catch (error) {
         await db.query('ROLLBACK');
         throw error;
@@ -884,23 +922,18 @@ export async function reportesRoutes(
           i.nombre AS "indicadorNombre",
           r.dependencia_id::text AS "dependenciaId",
           d.nombre AS "dependenciaNombre",
-          to_char(
-            r.periodo_inicio,
-            'YYYY-MM-DD'
-          ) AS "periodoInicio",
+          to_char(r.periodo_inicio, 'YYYY-MM-DD')
+            AS "periodoInicio",
           r.valores,
           r.observaciones,
           r.estado,
           r.creado_en AS "creadoEn"
-
         FROM reportes_operativos r
         JOIN indicadores i
           ON i.id = r.indicador_id
         JOIN dependencias d
           ON d.id = r.dependencia_id
-
         WHERE r.estado = 'enviado'
-
         ORDER BY r.creado_en ASC
         LIMIT 100
         `
@@ -910,11 +943,70 @@ export async function reportesRoutes(
     }
   );
 
+  // ==========================================
+  // DETALLE DE SEGUIMIENTO
+  // ==========================================
 
+  app.get<{
+    Params: { id: string };
+  }>(
+    '/seguimiento/reportes/:id',
+    {
+      onRequest: requireRoles('revision'),
+      schema: {
+        params: paramsSchema
+      }
+    },
+    async (request, reply) => {
+      if (!pool) {
+        fallo(
+          503,
+          'REPORTES_NO_CONFIGURADOS',
+          'El servicio de reportes no está disponible.'
+        );
+      }
+
+      reply.header('Cache-Control', 'no-store');
+
+      const { rows } = await pool.query(
+        `
+        SELECT
+          r.id::text,
+          r.indicador_id::text AS "indicadorId",
+          i.codigo AS "indicadorClave",
+          i.nombre AS "indicadorNombre",
+          r.dependencia_id::text AS "dependenciaId",
+          d.nombre AS "dependenciaNombre",
+          to_char(r.periodo_inicio, 'YYYY-MM-DD')
+            AS "periodoInicio",
+          r.valores,
+          r.observaciones,
+          r.estado,
+          r.creado_en AS "creadoEn"
+        FROM reportes_operativos r
+        JOIN indicadores i
+          ON i.id = r.indicador_id
+        JOIN dependencias d
+          ON d.id = r.dependencia_id
+        WHERE r.id = $1
+        `,
+        [request.params.id]
+      );
+
+      if (!rows[0]) {
+        fallo(
+          404,
+          'REPORTE_NO_ENCONTRADO',
+          'No se encontró el reporte solicitado.'
+        );
+      }
+
+      return rows[0];
+    }
+  );
 
   // ==========================================
-  // PREVISUALIZACIÓN PARA SEGUIMIENTO
-  // Solo lectura. NO publica resultados.
+  // PREVISUALIZACIÓN
   // ==========================================
 
   app.get<{
@@ -945,17 +1037,14 @@ export async function reportesRoutes(
           'BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'
         );
 
-        // 1. Identificar el reporte de Seguimiento.
-        const consulta = await db.query<ReporteRow>(
+        const { rows } = await db.query<ReporteRow>(
           `
           SELECT
             id::text,
             indicador_id::text,
             dependencia_id::text,
-            to_char(
-              periodo_inicio,
-              'YYYY-MM-DD'
-            ) AS periodo_inicio,
+            to_char(periodo_inicio, 'YYYY-MM-DD')
+              AS periodo_inicio,
             valores,
             estado
           FROM reportes_operativos
@@ -964,272 +1053,40 @@ export async function reportesRoutes(
           [request.params.id]
         );
 
-        const reporte = consulta.rows[0];
+        const reporte = rows[0];
 
         if (!reporte) {
           fallo(
             404,
             'REPORTE_NO_ENCONTRADO',
-            'No se encontró el reporte solicitado.'
+            'No se encontró el reporte.'
           );
         }
 
-        // 2. Consultar frecuencia sin bloquear
-        //    ni modificar el indicador.
-        const indicadores =
-          await db.query<IndicadorRow>(
-            `
-            SELECT activo, periodicidad
-            FROM indicadores
-            WHERE id = $1
-            `,
-            [reporte.indicador_id]
-          );
-
-        const indicador = indicadores.rows[0];
-
-        if (!indicador) {
-          fallo(
-            404,
-            'INDICADOR_NO_ENCONTRADO',
-            'No existe el indicador del reporte.'
-          );
-        }
-
-        // 3. Utilizar la metodología que corresponde
-        //    al período, no una fórmula inventada.
-        const activacion = await obtenerActivacion(
-          db,
-          reporte.indicador_id,
-          reporte.periodo_inicio,
-          indicador.periodicidad
-        );
-
-        const regla = reglaMetodologiaSchema.parse(
-          activacion.regla
-        );
-
-        const contexto = contextoMetodologiaSchema.parse(
-          activacion.contexto
-        );
-
-        const variables = await obtenerVariables(
+        const indicador = await leerIndicador(
           db,
           reporte.indicador_id
         );
 
-        let requeridas: string[] = [];
-
-        if (regla.tipo === 'porcentaje_parte_total') {
-          requeridas = [
-            regla.numeradorId,
-            regla.denominadorId
-          ];
-        } else {
-          const pendientes = pendientesMetodologia(
-            regla,
-            contexto
-          );
-
-          if (pendientes.length) {
-            await db.query('COMMIT');
-
-            return {
-              estado: 'no_disponible',
-              oficial: false,
-              valor: null,
-              semaforo: null,
-              motivo: pendientes.join(' '),
-              variablesFaltantes: []
-            };
-          }
-
-          const operandos = Object.values(
-            operandosCalculo(regla.calculo)
-          );
-
-          if (
-            operandos.some(
-              operando => operando.origen !== 'periodica'
-            )
-          ) {
-            await db.query('COMMIT');
-
-            return {
-              estado: 'no_disponible',
-              oficial: false,
-              valor: null,
-              semaforo: null,
-              motivo:
-                'El cálculo requiere fuentes históricas ' +
-                'o referencias todavía no integradas.',
-              variablesFaltantes: []
-            };
-          }
-
-          requeridas = operandos.map(
-            operando =>
-              operando.origen === 'periodica'
-                ? operando.variableId
-                : ''
-          );
-        }
-
-        const idsRequeridos = [...new Set(requeridas)];
-
-        // 4. Combinar el reporte en revisión
-        //    con otros reportes YA aprobados del
-        //    MISMO indicador y período.
-        //
-        //    Nunca utilizar datos observados o
-        //    enviados de otras dependencias.
-        const reportes = await db.query<ReporteRow>(
-          `
-          SELECT
-            id::text,
-            indicador_id::text,
-            dependencia_id::text,
-            to_char(
-              periodo_inicio,
-              'YYYY-MM-DD'
-            ) AS periodo_inicio,
-            valores,
-            estado
-          FROM reportes_operativos
-          WHERE indicador_id = $1
-            AND periodo_inicio = $2::date
-            AND (
-              estado = 'aprobado'
-              OR id = $3
-            )
-          `,
-          [
-            reporte.indicador_id,
-            reporte.periodo_inicio,
-            reporte.id
-          ]
+        const evaluacion = await evaluarPeriodo(
+          db,
+          reporte.indicador_id,
+          reporte.periodo_inicio,
+          indicador.periodicidad,
+          reporte.id
         );
-
-        const disponibles = new Map<string, string>();
-
-        for (const entrada of reportes.rows) {
-          for (
-            const [variableId, valor] of
-            Object.entries(entrada.valores)
-          ) {
-            const variable = variables.find(
-              item => item.id === variableId
-            );
-
-            if (
-              variable?.dependencia_id ===
-              entrada.dependencia_id
-            ) {
-              disponibles.set(variableId, valor);
-            }
-          }
-        }
-
-        // 5. Identificar variables que todavía
-        //    no están disponibles para calcular.
-        const faltantes = idsRequeridos.filter(
-          variableId => !disponibles.has(variableId)
-        );
-
-        if (faltantes.length > 0) {
-          await db.query('COMMIT');
-
-          return {
-            estado: 'incompleto',
-            oficial: false,
-            valor: null,
-            semaforo: null,
-            motivo:
-              'Faltan variables de otras dependencias ' +
-              'o valores aprobados para completar el cálculo.',
-            variablesFaltantes: faltantes
-          };
-        }
-
-        // 6. Ejecutar el MISMO motor que utiliza
-        //    la publicación oficial.
-        let resultado: Resultado;
-
-        if (regla.tipo === 'porcentaje_parte_total') {
-          const numerador = new D(
-            disponibles.get(regla.numeradorId)!
-          );
-
-          const denominador = new D(
-            disponibles.get(regla.denominadorId)!
-          );
-
-          if (
-            !numerador.isInteger() ||
-            !denominador.isInteger() ||
-            numerador.lt(0) ||
-            denominador.lt(0) ||
-            numerador.gt(Number.MAX_SAFE_INTEGER) ||
-            denominador.gt(Number.MAX_SAFE_INTEGER) ||
-            numerador.gt(denominador)
-          ) {
-            fallo(
-              422,
-              'CONTEOS_INVALIDOS',
-              'Los valores no cumplen las reglas de parte y total.'
-            );
-          }
-
-          resultado = simularPorcentaje({
-            versionVariables:
-              contexto.versionVariables,
-            regla,
-            numerador: numerador.toNumber(),
-            denominador: denominador.toNumber()
-          });
-        } else {
-          const operandos = operandosCalculo(
-            regla.calculo
-          );
-
-          const valoresCalculo: Valores = {};
-
-          for (
-            const [campo, origen] of
-            Object.entries(operandos)
-          ) {
-            if (origen.origen !== 'periodica') {
-              fallo(
-                409,
-                'FUENTE_NO_DISPONIBLE',
-                'La metodología requiere una fuente no integrada.'
-              );
-            }
-
-            valoresCalculo[campo] =
-              disponibles.get(origen.variableId)!;
-          }
-
-          resultado = simularMetodologiaConfigurable({
-            versionVariables:
-              contexto.versionVariables,
-            regla,
-            valores: valoresCalculo,
-            historial: []
-          });
-        }
 
         await db.query('COMMIT');
 
         return {
-          estado: 'calculado',
+          estado: evaluacion.estado,
           oficial: false,
-          valor: resultado.valor,
-          semaforo: resultado.semaforo,
-          motivo: resultado.motivo,
-          variablesFaltantes: [],
+          valor: evaluacion.resultado?.valor ?? null,
+          semaforo: evaluacion.resultado?.semaforo ?? null,
+          motivo: evaluacion.motivo,
+          variablesFaltantes: evaluacion.faltantes,
           periodoInicio: reporte.periodo_inicio,
-          versionMetodologia: activacion.version
+          versionMetodologia: evaluacion.version
         };
       } catch (error) {
         await db.query('ROLLBACK');
@@ -1241,75 +1098,7 @@ export async function reportesRoutes(
   );
 
   // ==========================================
-  // CONSULTAR DETALLE DE REPORTE
-  // ==========================================
-
-  app.get<{
-    Params: { id: string };
-  }>(
-    '/seguimiento/reportes/:id',
-    {
-      onRequest: requireRoles('revision'),
-      schema: {
-        params: paramsSchema
-      }
-    },
-    async (request, reply) => {
-      if (!pool) {
-        throw new HttpError(
-          503,
-          'REPORTES_NO_CONFIGURADOS',
-          'El servicio de reportes no está disponible.'
-        );
-      }
-
-      reply.header('Cache-Control', 'no-store');
-
-      const { rows } = await pool.query(
-        `
-        SELECT
-          r.id::text,
-          r.indicador_id::text AS "indicadorId",
-          i.codigo AS "indicadorClave",
-          i.nombre AS "indicadorNombre",
-          r.dependencia_id::text AS "dependenciaId",
-          d.nombre AS "dependenciaNombre",
-          to_char(
-            r.periodo_inicio,
-            'YYYY-MM-DD'
-          ) AS "periodoInicio",
-          r.valores,
-          r.observaciones,
-          r.estado,
-          r.creado_en AS "creadoEn"
-
-        FROM reportes_operativos r
-
-        JOIN indicadores i
-          ON i.id = r.indicador_id
-
-        JOIN dependencias d
-          ON d.id = r.dependencia_id
-
-        WHERE r.id = $1
-        `,
-        [request.params.id]
-      );
-
-      if (!rows[0]) {
-        throw new HttpError(
-          404,
-          'REPORTE_NO_ENCONTRADO',
-          'No se encontró el reporte solicitado.'
-        );
-      }
-
-      return rows[0];
-    }
-  );
-
-  // ==========================================
-  // APROBAR / OBSERVAR REPORTE
+  // APROBAR / OBSERVAR
   // ==========================================
 
   app.post<{
@@ -1358,12 +1147,9 @@ export async function reportesRoutes(
           );
         }
 
-        const indicadorId =
-          localizado.rows[0].indicador_id;
-
         const indicador = await obtenerIndicador(
           db,
-          indicadorId
+          localizado.rows[0].indicador_id
         );
 
         const { rows } = await db.query<ReporteRow>(
@@ -1372,10 +1158,8 @@ export async function reportesRoutes(
             id::text,
             indicador_id::text,
             dependencia_id::text,
-            to_char(
-              periodo_inicio,
-              'YYYY-MM-DD'
-            ) AS periodo_inicio,
+            to_char(periodo_inicio, 'YYYY-MM-DD')
+              AS periodo_inicio,
             valores,
             estado
           FROM reportes_operativos
@@ -1399,6 +1183,17 @@ export async function reportesRoutes(
           request.body.decision === 'aprobar'
             ? 'aprobado'
             : 'observado';
+
+        if (
+          nuevoEstado === 'aprobado' &&
+          !indicador.activo
+        ) {
+          fallo(
+            409,
+            'INDICADOR_INACTIVO',
+            'No se puede aprobar un indicador inactivo.'
+          );
+        }
 
         await db.query(
           `
@@ -1433,21 +1228,12 @@ export async function reportesRoutes(
         let resultadoPublicado = false;
 
         if (nuevoEstado === 'aprobado') {
-          if (!indicador.activo) {
-            fallo(
-              409,
-              'INDICADOR_INACTIVO',
-              'No se puede aprobar un indicador inactivo.'
-            );
-          }
-
-          resultadoPublicado =
-            await publicarSiCompleto(
-              db,
-              reporte.indicador_id,
-              reporte.periodo_inicio,
-              indicador.periodicidad
-            );
+          resultadoPublicado = await publicarSiCompleto(
+            db,
+            reporte.indicador_id,
+            reporte.periodo_inicio,
+            indicador.periodicidad
+          );
         }
 
         await db.query('COMMIT');
@@ -1459,10 +1245,9 @@ export async function reportesRoutes(
           mensaje: resultadoPublicado
             ? 'Reporte aprobado y resultado oficial generado.'
             : nuevoEstado === 'aprobado'
-              ? 'Reporte aprobado. El resultado espera otras variables aprobadas.'
+              ? 'Reporte aprobado. El resultado espera otras variables aprobadas o ya existe publicación.'
               : 'Reporte observado. Captura podrá corregirlo y reenviarlo.'
         });
-
       } catch (error) {
         await db.query('ROLLBACK');
         throw error;
@@ -1473,7 +1258,7 @@ export async function reportesRoutes(
   );
 
   // ==========================================
-  // CONSULTA DE RESULTADOS OFICIALES
+  // RESULTADOS OFICIALES PARA CONSULTA
   // ==========================================
 
   app.get(
@@ -1500,10 +1285,20 @@ export async function reportesRoutes(
           r.indicador_id::text AS "indicadorId",
           i.codigo AS "indicadorClave",
           i.nombre AS "indicadorNombre",
+
+          i.meta_texto AS "metaEsperada",
+
+          CASE
+            WHEN m.tipo = 'porcentaje_parte_total'
+              THEN m.verde_desde::text
+            ELSE NULL
+          END AS "umbralVerde",
+
           to_char(
             r.periodo_inicio,
             'YYYY-MM-DD'
           ) AS "periodoInicio",
+
           r.version_metodologia AS "metodologiaVersion",
           r.valor,
           r.semaforo,
@@ -1514,6 +1309,9 @@ export async function reportesRoutes(
 
         JOIN indicadores i
           ON i.id = r.indicador_id
+
+        JOIN metodologias_indicador m
+          ON m.id = r.metodologia_id
 
         ORDER BY
           r.periodo_inicio DESC,
