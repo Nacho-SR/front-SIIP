@@ -83,17 +83,6 @@ const tituloActual = computed(() => {
   return actual?.label || 'Panel institucional';
 });
 
-const inicialesUsuario = computed(() => {
-  const nombre = authStore.user?.nombre || 'Usuario';
-
-  return nombre
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map(palabra => palabra.charAt(0).toUpperCase())
-    .join('');
-});
-
 const cambiarMenu = () => {
   menuContraido.value = !menuContraido.value;
 };
@@ -251,12 +240,27 @@ watch(
 
       <!-- Pie de la barra lateral -->
       <div class="sidebar-footer">
-        <div class="environment-dot"></div>
-
-        <div class="footer-copy">
-          <strong>Entorno demostrativo</strong>
-          <span>SIIP Salamanca · 2026</span>
+        <div class="environment-status">
+          <div class="environment-dot" aria-hidden="true"></div>
+          <div class="footer-copy">
+            <strong>Entorno demostrativo</strong>
+            <span>SIIP Salamanca · 2026</span>
+          </div>
         </div>
+        <button
+          type="button"
+          class="logout-button"
+          :aria-label="isLoggingOut ? 'Cerrando sesión' : 'Cerrar sesión'"
+          title="Cerrar sesión"
+          :disabled="isLoggingOut"
+          @click="handleLogout"
+        >
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+            stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M9 12h12m-4-4 4 4-4 4" />
+          </svg>
+          <span class="logout-label">{{ isLoggingOut ? 'Cerrando sesión…' : 'Salir' }}</span>
+        </button>
       </div>
     </aside>
 
@@ -298,20 +302,6 @@ watch(
             </span>
           </div>
 
-          <div class="user-avatar">
-            {{ inicialesUsuario }}
-          </div>
-
-          <button
-            type="button"
-            class="logout-button"
-            :aria-label="isLoggingOut ? 'Cerrando sesión' : 'Cerrar sesión'"
-            :disabled="isLoggingOut"
-            @click="handleLogout"
-          >
-            <span>{{ isLoggingOut ? 'Cerrando sesión…' : 'Salir' }}</span>
-            <span aria-hidden="true">↗</span>
-          </button>
         </div>
       </header>
 
@@ -619,13 +609,20 @@ watch(
 
 .sidebar-footer {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   gap: 12px;
 
   margin-top: 15px;
   padding: 16px 12px 4px;
 
   border-top: 1px solid #ffffff20;
+}
+
+.environment-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .environment-dot {
@@ -670,6 +667,7 @@ watch(
 .menu-contraido .toggle-label,
 .menu-contraido .nav-heading,
 .menu-contraido .sidebar-label,
+.menu-contraido .logout-label,
 .menu-contraido .footer-copy {
   display: none;
 }
@@ -697,6 +695,11 @@ watch(
 .menu-contraido .sidebar-footer {
   padding-left: 0;
   padding-right: 0;
+}
+
+.menu-contraido .logout-button,
+.menu-contraido .environment-status {
+  justify-content: center;
 }
 
 /* ========================================
@@ -800,30 +803,28 @@ watch(
   text-transform: capitalize;
 }
 
-.user-avatar {
-  display: grid;
-  place-items: center;
-
-  width: 38px;
-  height: 38px;
-  flex-shrink: 0;
-
-  border: 1px solid #bdd5e5;
-  border-radius: 50%;
-
-  color: var(--blue-dark);
-  background: var(--blue-light);
-
-  font-size: 13px;
-  font-weight: 800;
-}
-
 /* Cerrar sesión */
 
 .logout-button {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  color: #f5e9ed;
+}
+
+.logout-button svg {
+  flex-shrink: 0;
+}
+
+.logout-button:hover:not(:disabled) {
+  background: #ffffff12;
+  color: #fff;
+  transform: none;
 }
 
 /* Contenido de módulos */
@@ -879,12 +880,15 @@ watch(
   .menu-contraido .brand-info,
   .menu-contraido .nav-heading,
   .menu-contraido .sidebar-label,
+  .menu-contraido .logout-label,
   .menu-contraido .footer-copy {
     display: block;
   }
 
   .menu-contraido .sidebar-brand,
   .menu-contraido .sidebar-link,
+  .menu-contraido .logout-button,
+  .menu-contraido .environment-status,
   .menu-contraido .sidebar-footer {
     justify-content: flex-start;
   }
@@ -973,9 +977,6 @@ watch(
     gap: 8px;
   }
 
-  .logout-button span:first-child {
-    display: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
