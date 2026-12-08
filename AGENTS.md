@@ -54,6 +54,21 @@ Este repositorio corresponde al **Sistema Integrado de Indicadores de Planeació
 
 ## Correcciones de compatibilidad en tona-front — 04/12/2026
 
+- 08/12/2026: integración de `tona-front` conserva clasificación de variables y
+  redacción institucional. Administración → Variables fijas registra referencias
+  compartidas con valor decimal, fuente, vigencia, autorización de Administrador e
+  historial inmutable por API; nuevas versiones con vigencia posterior, bloqueo y
+  auditoría atómicos. No resuelve fuentes concretas del cliente ni integra aún su
+  recuperación en cálculos: referencias/historia y tipos fija/calculada/consolidada
+  conservan bloqueo operativo y nunca son captura manual. Metadatos de metas y
+  umbral verde publicados salen de la metodología histórica; se conservan cierre,
+  permisos, validación conjunta, snapshots y campos documentales de Consulta.
+  SQL 013 probado en esquema aislado eliminado y aplicado con autorización expresa
+  solo en SIIP local, localhost:5432/public. Datos existentes conservados: 95 fichas,
+  61 variables, 33 metodologías, 12 activaciones, 8 dependencias, 15 reportes, 7
+  resultados, 227 auditorías y total de 12 cuentas. Sin valores fijos cargados ni
+  otras escrituras autorizadas. Leer `Documentacion/variables-fijas.md`.
+
 - Se conserva DEC-045: activación desde siguiente periodo completo. Captura y
   correcciones solo dentro del periodo, último día incluido; validación después.
   El usuario confirmó mantener bloqueadas cifras observadas después del cierre

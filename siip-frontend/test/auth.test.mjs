@@ -129,6 +129,7 @@ test('rutas de captura, revisión y administración mantienen roles exclusivos',
       ['/seguimiento/7', 'revision'], ['/administrador', 'administrador'],
       ['/administrador/usuarios', 'administrador'], ['/administrador/dependencias', 'administrador'],
       ['/administrador/indicadores', 'administrador'],
+      ['/administrador/variables-fijas', 'administrador'],
       ['/administrador/indicadores/1/variables', 'administrador'],
       ['/administrador/indicadores/nuevo', 'administrador'],
     ]) {

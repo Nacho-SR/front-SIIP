@@ -295,6 +295,7 @@ test('la ficha muestra fórmula textual, valor cero, periodo y versiones sin ins
     const app = createSSRApp(FichaTecnicaModal, {
       indicador, semaforo: null, valorValidado: 0, periodoEsperado: '2026-09', periodoValidado: '2026-09',
       versionPublicacion: 'publicacion-1', versionRegla: 'regla-1', mensajeEstado: 'Resultado publicado sin color',
+      metaEsperada: '1200', umbralVerde: '900', unidadResultado: 'acciones',
     });
     app.mixin({ created() { if (!this.$parent) this.$.setupState.seccionActiva = seccion; } });
     const context = {};
@@ -305,6 +306,8 @@ test('la ficha muestra fórmula textual, valor cero, periodo y versiones sin ins
       assert.match(html, /FORMULA_PUBLICA = A \/ B × 100/);
       assert.match(html, /LÍNEA BASE DE LA FICHA[\s\S]*?<strong[^>]*>0<\/strong>/);
       assert.match(html, /META DE LA FICHA[\s\S]*?<strong[^>]*>0<\/strong>/);
+      assert.match(html, /META DE LA REGLA PUBLICADA[\s\S]*?<strong[^>]*>1200 acciones<\/strong>/);
+      assert.match(html, /UMBRAL VERDE DE LA REGLA PUBLICADA[\s\S]*?<strong[^>]*>900 acciones<\/strong>/);
       assert.match(html, /REGLA_DOCUMENTAL/);
       assert.match(html, /No acumulable/);
     }

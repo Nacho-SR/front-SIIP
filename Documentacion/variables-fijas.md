@@ -79,3 +79,20 @@ La comparación antes/después conservó los datos de indicadores (95), variable
 resultados (7) y auditoría (227); el total de usuarios se mantuvo en 12. No se
 consultaron contraseñas ni sesiones. Ambas tablas nuevas quedaron vacías. No
 asumir autorización o aplicación en otros entornos.
+
+## Integración de ramas y verificación
+
+Se resolvió el pull de `tona-front` conservando clasificación y redacción útiles,
+y restaurando las garantías de la operación conciliada: validación conjunta,
+metodología fijada, versiones, cierre, permisos y consulta por cortes cerrados.
+Las metas/umbrales numéricos publicados se leen de la metodología histórica,
+con su unidad; la meta documental, línea base, acumulación y semaforización
+textual siguen visibles y no se sustituyen entre sí.
+
+Se integró `develop` dentro de `tona-front`, conservando también sus cambios de
+login, menú lateral y documentación de pruebas. `develop` permanece sin cambios;
+es ancestro de la rama resultante y la simulación de merge terminó sin conflictos.
+Sin push al remoto. Compilaciones y suites automáticas aprobadas, incluidas las
+13 pruebas de integración frontend/API/permisos y la prueba real aislada de SQL 013.
+La revisión visual en navegador quedó pendiente por fallo de Computer Use; no se
+presenta como comprobada en escritorio o móvil.
