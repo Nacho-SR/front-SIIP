@@ -36,6 +36,22 @@ Este repositorio corresponde al **Sistema Integrado de Indicadores de Planeació
 - Mantén secretos, contraseñas, tokens y archivos `.env` fuera del control de versiones.
 - SQL: pasa valores externos mediante parámetros de `pg` (`$1`, `$2`, etc.). Los identificadores dinámicos solo pueden proceder de constantes/listas cerradas del backend; nunca de claves, nombres o fragmentos enviados por HTTP. Mantener `test/sql-seguridad.test.mjs` sin conectarlo a una BD real.
 
+## Lote ficticio de pruebas — 08/12/2026
+
+- A petición del usuario se crearon por los endpoints existentes, únicamente en
+  SIIP local localhost:5432/public, 28 fichas SIIP.99.F99.001–028, 51 variables,
+  cuatro dependencias QA8DIC26 y seis cuentas ficticias. Once indicadores activos
+  desde enero de 2027; 17 conservan bloqueos de configuración/compatibilidad.
+  Las 67 fichas previas quedaron intactas. No se añadió un importador ni código
+  operativo para eludir restricciones.
+- Prueba técnica con reloj simulado expresamente autorizada, solo para estos
+  datos y dentro de un proceso aislado de la aplicación normal: 11 recorridos,
+  15 envíos, siete publicaciones y 31 eventos de auditoría. No cambia el reloj
+  del servidor normal ni habilita cifras tardías. Las dos referencias fijas
+  ficticias son hipótesis del simulador; no existe su catálogo operativo.
+  Leer Documentacion/pruebas-indicadores-2026-12-08.md para IDs, cuentas,
+  asignaciones, fuentes, casos pendientes y límites de la prueba.
+
 ## Correcciones de compatibilidad en tona-front — 04/12/2026
 
 - Se conserva DEC-045: activación desde siguiente periodo completo. Captura y
