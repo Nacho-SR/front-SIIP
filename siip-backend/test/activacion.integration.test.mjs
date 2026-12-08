@@ -21,7 +21,7 @@ test('PostgreSQL: activación, bloqueos, rollback, concurrencia, desactivación 
     const connection = new URL(process.env.TEST_DATABASE_URL); connection.searchParams.set('options', '-c search_path=' + schema);
     pool = createPool(connection.toString());
     assert.equal((await pool.query('SELECT current_schema() AS schema')).rows[0].schema, schema);
-    for (const file of ['001_auth_propuesta.sql','002_auditoria_configuracion.sql','005_alta_indicadores.sql','006_variables_dependencias.sql','007_metodologias_indicador.sql','008_activacion_indicadores.sql'])
+    for (const file of ['001_auth_propuesta.sql','002_auditoria_configuracion.sql','005_alta_indicadores.sql','006_variables_dependencias.sql','007_metodologias_indicador.sql','008_activacion_indicadores.sql','013_variables_fijas.sql'])
       await pool.query(await readFile(new URL('../sql/' + file, import.meta.url), 'utf8'));
     const users = createUsersService(createUsersRepository(pool));
     const admin = await users.createInitialAdmin({ nombre: 'Admin sintético', correo: 'admin@example.test', password: 'Synthetic-integration-password-2026!' });

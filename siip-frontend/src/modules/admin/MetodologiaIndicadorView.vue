@@ -196,7 +196,7 @@ onUnmounted(() => { ++solicitud; controlador?.abort(); });
             <div v-if="origenes[campo]" class="campos-grid">
               <label>Origen<select v-model="origenes[campo].origen"><option value="periodica">Captura periódica</option><option value="historica">Antecedente automático — pendiente de integración</option><option value="referencia">Referencia fija — pendiente de integración</option></select></label>
               <label v-if="origenes[campo].origen !== 'referencia'">Variable<select v-model="origenes[campo].variableId" required><option value="" disabled>Selecciona una variable registrada</option><option v-for="v in variables" :key="v.id" :value="v.id">{{ v.codigo }} — {{ v.descripcion }} ({{ v.unidadMedida }})</option></select></label>
-              <label v-else>Clave de la referencia requerida<input v-model="origenes[campo].clave" type="text" maxlength="100" required /><small>Identifica el requerimiento; no registra ni autoriza un valor fijo.</small></label>
+              <label v-else>Clave de la referencia requerida<input v-model="origenes[campo].clave" type="text" maxlength="100" required /><small>Usa la clave de <router-link :to="{ name: 'AdministradorVariablesFijas' }">Variables fijas</router-link>. El cálculo conserva su bloqueo hasta integrar la recuperación automática; este campo no registra ni modifica su valor.</small></label>
               <label v-if="origenes[campo].origen === 'historica'">Periodo del antecedente<select v-model="origenes[campo].periodo"><option value="periodo_anterior">Periodo natural anterior</option><option value="mismo_periodo_anio_anterior">Mismo periodo del año anterior</option></select></label>
             </div>
           </div>

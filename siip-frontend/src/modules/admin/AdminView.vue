@@ -28,6 +28,10 @@ const secciones: SeccionAdmin[] = [
     ruta: '/administrador/indicadores'
   },
   {
+    nombre: 'Variables fijas',
+    ruta: '/administrador/variables-fijas'
+  },
+  {
     nombre: 'Agrupaciones Temáticas',
     ruta: '/administrador/agrupaciones'
   },
@@ -78,7 +82,7 @@ function activa(ruta: string): boolean {
 
         <p>
           Gestiona usuarios, dependencias,
-          indicadores, agrupaciones temáticas,
+          indicadores, variables fijas, agrupaciones temáticas,
           familias y respaldos por período
           del SIIP Salamanca.
         </p>

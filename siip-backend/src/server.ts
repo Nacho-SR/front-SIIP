@@ -3,6 +3,7 @@ import { config } from 'dotenv';
 
 import { buildApp } from './app.js';
 import { envSchema } from './env.js';
+import { createReferenciasRepository } from './modules/administracion/repositories/referencias.repository.js';
 
 import { createPool } from './database/pool.js';
 
@@ -198,6 +199,7 @@ const app = await buildApp(
 
         variables:
           createVariablesRepository(pool),
+        referencias: createReferenciasRepository(pool),
 
         // ------------------------------------
         // METODOLOGÍAS

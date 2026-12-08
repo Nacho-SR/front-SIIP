@@ -61,6 +61,13 @@ test('configuración estricta: sin expresiones, tipos desconocidos, campos sobra
 test('la preparación no activa historia, referencias, acumulaciones ni reglas sin integración operativa', () => {
   const contexto = { unidadResultado: '%', sentido: 'Ascendente', acumulacion: 'No acumulable', variables: ['1', '2'].map(id => ({ id, tipoDato: 'entero', unidadMedida: 'reportes' })) };
   assert.deepEqual(pendientesMetodologia(regla(porcentaje), contexto), []);
+  for (const tipoVariable of ['fija', 'calculado', 'consolidada']) {
+    const clasificado = { ...contexto, variables: contexto.variables.map(v => ({ ...v, tipoVariable })) };
+    assert.match(pendientesMetodologia(regla(porcentaje), clasificado).join(' '), /captura periódica/);
+    assert.match(pendientesMetodologia({ tipo: 'porcentaje_parte_total' }, clasificado).join(' '), /captura periódica/);
+  }
+  assert.deepEqual(pendientesMetodologia(regla(porcentaje), { ...contexto,
+    variables: contexto.variables.map(v => ({ ...v, tipoVariable: 'actualizacion_periodica' })) }), []);
   assert(pendientesMetodologia(regla({ ...porcentaje, denominador: { origen: 'referencia', clave: 'universo' } }), contexto).length);
   assert(pendientesMetodologia(regla(porcentaje), { ...contexto, acumulacion: 'Acumulable' }).length);
   assert(pendientesMetodologia(regla({ tipo: 'directo', variable: p('1') }), contexto).length);

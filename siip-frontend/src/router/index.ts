@@ -223,6 +223,11 @@ const routes: Array<RouteRecordRaw> = [
                 '../modules/admin/AdminIndicadoresView.vue'
               )
           },
+          {
+            path: 'variables-fijas',
+            name: 'AdministradorVariablesFijas',
+            component: () => import('../modules/admin/AdminVariablesFijasView.vue')
+          },
 
           // ----------------------------------
           // NUEVO / EDITAR INDICADOR

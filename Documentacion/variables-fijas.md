@@ -1,0 +1,81 @@
+# Variables fijas — integración del 08/12/2026
+
+## Alcance confirmado y funcionamiento
+
+Administrador registra y autoriza las referencias externas (DEC-049). La fuente,
+la edición o año y la vigencia deben sustentarse documentalmente; implementar el
+catálogo no autoriza cifras concretas ni resuelve las fichas pendientes del cliente.
+
+En **Administración → Variables fijas** se registra clave única, nombre, unidad,
+valor decimal, fuente y fecha «Vigente desde». Guardar registra la autorización con
+el ID de Administrador y la fecha del servidor. La clave se normaliza a mayúsculas.
+Los valores viajan como cadenas decimales, sin redondearlos mediante `Number`.
+
+La definición se conserva. Para actualizar el valor se selecciona la referencia y
+se registra una nueva versión con vigencia posterior a la última registrada.
+No hay edición ni eliminación del historial por API. Se muestran las últimas 100
+versiones y el total; las anteriores permanecen en la base. «Última versión
+registrada» puede referirse a una fecha futura y no equivale al valor aplicable hoy.
+Las escrituras usan bloqueo de la referencia, versión esperada y auditoría en la
+misma transacción. Un conflicto concurrente pide recargar; un error conserva el
+formulario y no crea autorizaciones parciales.
+
+Se mantienen separados tres conceptos:
+
+- **Entrada periódica del indicador:** definición y dependencia responsable.
+- **Referencia fija compartida:** un valor externo con fuente y vigencia, como
+  población municipal; se identifica por su clave en el origen `referencia` del cálculo.
+- **Antecedente histórico:** valor de un periodo previo; no se registra como una
+  referencia fija para eludir la integración del historial.
+
+La clasificación del compañero se conserva: `calculado`, `fija`,
+`actualizacion_periodica`, `consolidada`. Es metadato, no un permiso de captura.
+Las entradas existentes sin clasificación mantienen su compatibilidad. Clasificar
+o reasignar una variable modifica la versión de configuración y requiere revisar
+la metodología antes de activar. Las definiciones y metodologías activas siguen
+inmutables. No se autoriza con este cambio consolidar una misma variable entre
+dependencias.
+
+## Límite operativo explícito
+
+Este avance configura y almacena las referencias. **Todavía no las recupera para
+un cálculo operativo**. Los métodos con orígenes fijos/históricos y las entradas
+clasificadas como fijas, calculadas o consolidadas conservan el bloqueo de
+activación y envío. No se convierten en campos editables de Captura.
+
+La integración posterior deberá elegir el valor vigente al **inicio del periodo**,
+conservar ID/versión/valor/fuente usados y no recalcular publicaciones. Un cambio
+durante un periodo se aplicará al siguiente periodo completo según la frecuencia.
+El catálogo permite documentar una primera vigencia histórica; esto no crea
+capturas ni publicaciones históricas. Las siguientes versiones se añaden en orden
+de vigencia y no sobrescriben fechas previas.
+
+## API y base de datos
+
+Todas las rutas están bajo `/api/v1/administracion`, exigen sesión Administrador y
+no almacenan respuestas en caché. POST exige Origin y CSRF válidos.
+
+| Método y ruta | Resultado |
+| --- | --- |
+| GET `/variables-fijas` | Catálogo con última versión registrada |
+| GET `/variables-fijas/:id` | Definición e historial de hasta 100 versiones |
+| POST `/variables-fijas` | Crea y autoriza la primera versión; HTTP 201 |
+| POST `/variables-fijas/:id/valores` | Añade y autoriza una versión; HTTP 201 |
+
+SQL `013_variables_fijas.sql` añade una clasificación nullable a
+`variables_indicador`, `referencias_fijas`, `valores_referencia_fija` y la entidad
+correspondiente de auditoría. Sustituye el archivo entrante `NNN_tipo_variable.sql`;
+no utiliza un enum anclado a `public`. Usa el `search_path` del entorno autorizado.
+Si ya se aplicó manualmente aquel archivo NNN, su columna existente se conserva.
+
+Con autorización expresa del usuario se probó SQL 013 y la API/repositorio reales
+en un esquema temporal aislado de SIIP local, que se eliminó al terminar. Pasaron
+precisión decimal, clave repetida, concurrencia, vigencia estrictamente posterior,
+historial, autorización y rollback ante fallo de auditoría.
+
+Después se aplicó únicamente SQL 013 en `localhost:5432/SIIP`, esquema `public`.
+La comparación antes/después conservó los datos de indicadores (95), variables
+(61), metodologías (33), activaciones (12), dependencias (8), reportes (15),
+resultados (7) y auditoría (227); el total de usuarios se mantuvo en 12. No se
+consultaron contraseñas ni sesiones. Ambas tablas nuevas quedaron vacías. No
+asumir autorización o aplicación en otros entornos.

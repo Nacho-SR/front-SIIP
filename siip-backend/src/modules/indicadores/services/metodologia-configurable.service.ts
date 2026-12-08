@@ -8,9 +8,12 @@ import type { ContextoMetodologia, ReglaMetodologia } from '../schemas/metodolog
 const D = Decimal.clone({ precision: 100, rounding: Decimal.ROUND_HALF_UP });
 
 export function pendientesMetodologia(regla: ReglaMetodologia, contexto: ContextoMetodologia): string[] {
-  if (regla.tipo !== 'configurable') return [];
-  const fuentes = Object.values(operandosCalculo(regla.calculo));
   const pendientes: string[] = [];
+  if (contexto.variables.some(v => v.tipoVariable && v.tipoVariable !== 'actualizacion_periodica')) {
+    pendientes.push('La clasificación contiene variables fijas, calculadas o consolidadas. No pueden solicitarse como captura periódica; falta integrar su origen automático.');
+  }
+  if (regla.tipo !== 'configurable') return pendientes;
+  const fuentes = Object.values(operandosCalculo(regla.calculo));
   if (fuentes.some(f => f.origen !== 'periodica')) pendientes.push('Falta integrar la recuperación automática de antecedentes o referencias; no se solicitarán como captura manual.');
   if (regla.semaforo.tipo === 'tendencia_meta' || regla.semaforo.tipo === 'comparacion_anterior') pendientes.push('Falta integrar el historial validado y contiguo para este semáforo. Las secuencias mixtas siguen pendientes de conciliación.');
   if (regla.calculo.tipo !== 'porcentaje_parte_total' || regla.semaforo.tipo !== 'bandas'

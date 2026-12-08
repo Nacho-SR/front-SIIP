@@ -1,11 +1,5 @@
-
 <script setup lang="ts">
-import {
-  computed,
-  onMounted,
-  ref
-} from 'vue';
-
+import { computed, onMounted, ref } from 'vue';
 import axios from 'axios';
 import { useRoute } from 'vue-router';
 
@@ -27,12 +21,41 @@ interface Dependency {
   activo: boolean;
 }
 
+type TipoVariable =
+  | 'calculado'
+  | 'fija'
+  | 'actualizacion_periodica'
+  | 'consolidada';
+
+const tiposVariable: {
+  value: TipoVariable;
+  label: string;
+}[] = [
+  {
+    value: 'calculado',
+    label: 'Calculado'
+  },
+  {
+    value: 'fija',
+    label: 'Fija'
+  },
+  {
+    value: 'actualizacion_periodica',
+    label: 'Actualización Periódica'
+  },
+  {
+    value: 'consolidada',
+    label: 'Consolidadas'
+  }
+];
+
 interface Variable {
   id?: string;
   codigo: string;
   descripcion: string;
   unidadMedida: string;
   tipoDato: 'entero' | 'decimal';
+  tipoVariable: TipoVariable | null;
   dependenciaId: string | null;
   dependenciaNombre?: string | null;
   dependenciaActiva?: boolean | null;
@@ -50,6 +73,7 @@ interface PropuestaVariable {
   seleccionada: boolean;
   unidadMedida: string;
   tipoDato: '' | 'entero' | 'decimal';
+  tipoVariable: TipoVariable | null;
 }
 
 // ============================================
@@ -145,6 +169,7 @@ function entradas() {
     descripcion: variable.descripcion.trim(),
     unidadMedida: variable.unidadMedida.trim(),
     tipoDato: variable.tipoDato,
+    tipoVariable: variable.tipoVariable,
     dependenciaId: variable.dependenciaId
   }));
 }
@@ -182,6 +207,7 @@ function errorMessage(cause: unknown): string {
 // No interpreta fórmulas matemáticas.
 // No decide qué variable es resultado.
 // No asigna dependencias automáticamente.
+// No clasifica variables automáticamente.
 
 function extraerPropuestas(
   contenido: string
@@ -225,7 +251,8 @@ function extraerPropuestas(
       descripcion,
       seleccionada: false,
       unidadMedida: '',
-      tipoDato: ''
+      tipoDato: '',
+      tipoVariable: null
     });
   }
 
@@ -271,9 +298,10 @@ const puedeAgregarPropuestas = computed(() =>
 // ============================================
 
 function aplicar(data: Configuration) {
-  variables.value = data.variables.map(
-    variable => ({ ...variable })
-  );
+  variables.value = data.variables.map(variable => ({
+    ...variable,
+    tipoVariable: variable.tipoVariable ?? null
+  }));
 
   version.value = data.version;
 
@@ -319,6 +347,7 @@ async function cargar() {
 
     // Preparar únicamente propuestas locales.
     // Esta operación no escribe en PostgreSQL.
+
     propuestas.value = extraerPropuestas(
       ficha.campos.variables ?? ''
     );
@@ -346,6 +375,7 @@ function agregar() {
     descripcion: '',
     unidadMedida: '',
     tipoDato: 'entero',
+    tipoVariable: null,
     dependenciaId: null
   });
 
@@ -383,6 +413,7 @@ function agregarPropuestas() {
       descripcion: propuesta.descripcion,
       unidadMedida: propuesta.unidadMedida.trim(),
       tipoDato: propuesta.tipoDato,
+      tipoVariable: propuesta.tipoVariable,
       dependenciaId: null
     });
 
@@ -393,7 +424,7 @@ function agregarPropuestas() {
     'Se agregaron ' +
     seleccionadas.length +
     ' variables al formulario. ' +
-    'Revisa sus datos, asigna responsables ' +
+    'Revisa sus datos, clasificación, asigna responsables ' +
     'y guarda la configuración.';
 
   // No hay escritura en PostgreSQL aquí.
@@ -453,6 +484,23 @@ async function guardar() {
     error.value =
       'Completa la descripción y unidad ' +
       'de medida de todas las variables.';
+
+    return;
+  }
+
+  // Validar que la clasificación corresponda
+  // a los valores permitidos por PostgreSQL.
+
+  if (
+    datos.some(variable =>
+      variable.tipoVariable !== null &&
+      !tiposVariable.some(
+        tipo => tipo.value === variable.tipoVariable
+      )
+    )
+  ) {
+    error.value =
+      'Selecciona un tipo de variable válido.';
 
     return;
   }
@@ -571,6 +619,7 @@ onMounted(() => {
     </p>
 
     <template v-if="indicador && cargaCompleta">
+      <p class="nota">El tipo de variable clasifica su origen. Fija, Calculada y Consolidada son preparación y bloquean la activación mientras falte su integración; no se pedirán como captura periódica. Los valores y fuentes de las referencias se administran en <router-link :to="{ name: 'AdministradorVariablesFijas' }">Variables fijas</router-link>.</p>
 
       <!-- ===================================
            REFERENCIA DOCUMENTAL
@@ -778,6 +827,30 @@ onMounted(() => {
                   </option>
                 </select>
               </label>
+
+              <!-- NUEVO TIPO DE VARIABLE -->
+
+              <label>
+                Tipo de variable
+
+                <select
+                  v-model="propuesta.tipoVariable"
+                  :disabled="!puedeEditar"
+                >
+                  <option :value="null">
+                    Sin clasificar
+                  </option>
+
+                  <option
+                    v-for="tipo in tiposVariable"
+                    :key="tipo.value"
+                    :value="tipo.value"
+                  >
+                    {{ tipo.label }}
+                  </option>
+                </select>
+              </label>
+
             </div>
           </div>
 
@@ -858,9 +931,10 @@ onMounted(() => {
             </h3>
 
             <p>
-              Configura las entradas necesarias
-              y selecciona una dependencia
-              responsable para cada una.
+              Configura las entradas necesarias,
+              su tipo de variable y selecciona
+              una dependencia responsable
+              para cada una.
             </p>
           </div>
         </div>
@@ -967,6 +1041,31 @@ onMounted(() => {
                   </select>
                 </label>
 
+                <!-- NUEVO TIPO DE VARIABLE -->
+
+                <label>
+                  Tipo de variable
+
+                  <select
+                    v-model="variable.tipoVariable"
+                    :disabled="!puedeEditar"
+                  >
+                    <option :value="null">
+                      Sin clasificar
+                    </option>
+
+                    <option
+                      v-for="tipo in tiposVariable"
+                      :key="tipo.value"
+                      :value="tipo.value"
+                    >
+                      {{ tipo.label }}
+                    </option>
+                  </select>
+                </label>
+
+                <!-- DEPENDENCIA RESPONSABLE -->
+
                 <label>
                   Dependencia responsable
 
@@ -1026,8 +1125,8 @@ onMounted(() => {
                 class="nota"
               >
                 Definición registrada.
-                Puedes cambiar únicamente
-                la dependencia responsable.
+                Puedes cambiar el tipo de variable
+                y la dependencia responsable.
               </p>
 
             </fieldset>
@@ -1091,6 +1190,7 @@ onMounted(() => {
           periodos de captura ni publica
           resultados.
         </p>
+
       </section>
 
     </template>

@@ -10,7 +10,7 @@ type Context = { id: string; activo: boolean; version_variables: number };
 async function readVariables(database: Pool | PoolClient, id: string): Promise<Variable[]> {
   return (await database.query<Variable>(`
     SELECT v.id::text, v.codigo, v.descripcion, v.unidad_medida AS "unidadMedida",
-      v.tipo_dato AS "tipoDato", v.dependencia_id::text AS "dependenciaId",
+      v.tipo_dato AS "tipoDato", to_jsonb(v)->>'tipo_variable' AS "tipoVariable", v.dependencia_id::text AS "dependenciaId",
       d.nombre AS "dependenciaNombre", d.activo AS "dependenciaActiva"
     FROM variables_indicador v LEFT JOIN dependencias d ON d.id = v.dependencia_id
     WHERE v.indicador_id = $1 ORDER BY v.id
@@ -19,7 +19,7 @@ async function readVariables(database: Pool | PoolClient, id: string): Promise<V
 function databaseError(error: unknown): never {
   const pg = error as { code?: string; constraint?: string };
   if (pg.code === '42P01' || pg.code === '42703') {
-    throw new HttpError(503, 'VARIABLES_NO_CONFIGURADAS', 'Falta preparar las tablas de variables. Comprueba SQL 006 en la base del backend.');
+    throw new HttpError(503, 'VARIABLES_NO_CONFIGURADAS', 'Falta preparar las tablas de variables. Comprueba SQL 006 y 013 en la base del backend.');
   }
   if (pg.code === '23505') throw new HttpError(409, 'VARIABLE_DUPLICADA', 'El indicador ya tiene una variable con ese código.');
   throw error;
@@ -65,17 +65,18 @@ export function createVariablesRepository(pool: Pool): VariablesRepository {
           if (before && ['codigo', 'descripcion', 'unidadMedida', 'tipoDato'].some(key => before[key as keyof Variable] !== item[key as keyof typeof item])) {
             throw new HttpError(422, 'DEFINICION_NO_EDITABLE', 'Las variables registradas conservan su definición. Puedes cambiar su dependencia.');
           }
-          if (before && before.dependenciaId === item.dependenciaId) continue;
+          const tipoVariable = item.tipoVariable === undefined ? before?.tipoVariable ?? null : item.tipoVariable;
+          if (before && before.dependenciaId === item.dependenciaId && (before.tipoVariable ?? null) === tipoVariable) continue;
           let variableId = item.id;
           if (before) {
-            await client.query('UPDATE variables_indicador SET dependencia_id = $1 WHERE id = $2 AND indicador_id = $3', [item.dependenciaId, item.id, id]);
+            await client.query('UPDATE variables_indicador SET dependencia_id = $1, tipo_variable = $4 WHERE id = $2 AND indicador_id = $3', [item.dependenciaId, item.id, id, tipoVariable]);
           } else {
             variableId = (await client.query<{ id: string }>(`
-              INSERT INTO variables_indicador (indicador_id, codigo, descripcion, unidad_medida, tipo_dato, dependencia_id)
-              VALUES ($1, $2, $3, $4, $5, $6) RETURNING id::text
-            `, [id, item.codigo, item.descripcion, item.unidadMedida, item.tipoDato, item.dependenciaId])).rows[0]!.id;
+              INSERT INTO variables_indicador (indicador_id, codigo, descripcion, unidad_medida, tipo_dato, dependencia_id, tipo_variable)
+              VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id::text
+            `, [id, item.codigo, item.descripcion, item.unidadMedida, item.tipoDato, item.dependenciaId, tipoVariable])).rows[0]!.id;
           }
-          const after = { ...item, id: variableId };
+          const after = { ...item, id: variableId, tipoVariable };
           await client.query(`INSERT INTO auditoria_configuracion (actor_id, entidad, registro_id, accion, antes, despues)
             VALUES ($1, 'variables_indicador', $2, $3, $4::jsonb, $5::jsonb)`,
           [actorId, variableId, before ? 'modificar' : 'crear', before ? JSON.stringify(before) : null, JSON.stringify(after)]);

@@ -25,6 +25,9 @@ const props = defineProps<{
   mensajeEstado?: string;
   versionPublicacion?: string | null;
   versionRegla?: string | null;
+  metaEsperada?: string | null;
+  umbralVerde?: string | null;
+  unidadResultado?: string | null;
 }>();
 
 const emit = defineEmits<{
@@ -409,6 +412,14 @@ watch(
               <div class="dato">
                 <span class="dato-label">META DE LA FICHA</span>
                 <strong>{{ mostrar(indicador.meta) }}</strong>
+              </div>
+              <div v-if="metaEsperada !== null && metaEsperada !== undefined" class="dato">
+                <span class="dato-label">META DE LA REGLA PUBLICADA</span>
+                <strong>{{ metaEsperada }} {{ unidadResultado }}</strong>
+              </div>
+              <div v-if="umbralVerde !== null && umbralVerde !== undefined" class="dato">
+                <span class="dato-label">UMBRAL VERDE DE LA REGLA PUBLICADA</span>
+                <strong>{{ umbralVerde }} {{ unidadResultado }}</strong>
               </div>
               <div class="dato">
                 <span class="dato-label">HORIZONTE DE CUMPLIMIENTO</span>

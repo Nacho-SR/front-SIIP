@@ -21,7 +21,7 @@ test('asignación y auditoría se confirman juntas, sin activar ni ejecutar fór
   const result = await f.repository.save('1', { version: 0, variables: [{ ...variable, dependenciaId: '7' }] }, '5');
   assert.equal(result.version, 1);
   const update = f.calls.find(c => c.sql.startsWith('UPDATE variables_indicador'));
-  assert.deepEqual(update.params, ['7', '1', '1']);
+  assert.deepEqual(update.params, ['7', '1', '1', null]);
   assert.ok(f.calls.some(c => c.sql.includes('FOR UPDATE')));
   assert.ok(f.calls.some(c => c.sql.includes('FOR SHARE')));
   assert.equal(f.calls.find(c => c.sql.includes('INSERT INTO auditoria')).params[0], '5');
@@ -33,6 +33,16 @@ test('una operación sin cambios conserva versión y no crea auditoría', async 
   const f = fixture();
   assert.equal((await f.repository.save('1', { version: 0, variables: [variable] }, '5')).version, 0);
   assert.equal(f.calls.some(c => /INSERT INTO auditoria|UPDATE indicadores/.test(c.sql)), false);
+});
+test('clasificación se conserva si se omite y su cambio incrementa versión con auditoría', async () => {
+  const f = fixture({ previous: [{ ...variable, tipoVariable: 'fija' }] });
+  assert.equal((await f.repository.save('1', { version: 0, variables: [variable] }, '5')).version, 0);
+  const result = await f.repository.save('1', { version: 0, variables: [{ ...variable, tipoVariable: 'actualizacion_periodica' }] }, '5');
+  assert.equal(result.version, 1);
+  assert.equal(f.calls.find(c => c.sql.startsWith('UPDATE variables_indicador')).params[3], 'actualizacion_periodica');
+  const audit = f.calls.find(c => c.sql.includes('INSERT INTO auditoria'));
+  assert.equal(JSON.parse(audit.params[3]).tipoVariable, 'fija');
+  assert.equal(JSON.parse(audit.params[4]).tipoVariable, 'actualizacion_periodica');
 });
 test('rechaza activo, versiones obsoletas, dependencias inactivas, variables ajenas u omitidas y cambios de definición', async () => {
   for (const [options, data, codigo] of [

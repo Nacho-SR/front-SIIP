@@ -13,7 +13,7 @@ const usuario = {
 };
 const anonymous = { usuario: null, csrf_token: 'csrf-anonimo-de-prueba' };
 const authenticated = { usuario, csrf_token: 'csrf-autenticado-de-prueba' };
-let vite, api, router, useAuthStore, auth, requests, responses, AdminUsuariosView, AdminDependenciasView, AdminView, AdminIndicadoresView, VariablesIndicadorView, MetodologiaIndicadorView, ActivacionIndicadorView, MainLayout, LoginView, DashboardView, NuevoIndicadorView, RestablecerView, ClasificacionesGestion, SimuladorCalculo;
+let vite, api, router, useAuthStore, auth, requests, responses, AdminUsuariosView, AdminDependenciasView, AdminVariablesFijasView, AdminView, AdminIndicadoresView, VariablesIndicadorView, MetodologiaIndicadorView, ActivacionIndicadorView, MainLayout, LoginView, DashboardView, NuevoIndicadorView, RestablecerView, ClasificacionesGestion, SimuladorCalculo;
 
 before(async () => {
   vite = await createServer({
@@ -34,6 +34,7 @@ before(async () => {
   ({ default: router } = await vite.ssrLoadModule('/src/router/index.ts'));
   ({ default: AdminUsuariosView } = await vite.ssrLoadModule('/src/modules/admin/AdminUsuariosView.vue'));
   ({ default: AdminDependenciasView } = await vite.ssrLoadModule('/src/modules/admin/AdminDependenciasView.vue'));
+  ({ default: AdminVariablesFijasView } = await vite.ssrLoadModule('/src/modules/admin/AdminVariablesFijasView.vue'));
   ({ default: AdminView } = await vite.ssrLoadModule('/src/modules/admin/AdminView.vue'));
   ({ default: AdminIndicadoresView } = await vite.ssrLoadModule('/src/modules/admin/AdminIndicadoresView.vue'));
   ({ default: VariablesIndicadorView } = await vite.ssrLoadModule('/src/modules/admin/VariablesIndicadorView.vue'));
@@ -159,6 +160,47 @@ async function renderComponent(component, preparar, props = {}) {
   const html = await renderToString(app);
   return { state, html };
 }
+
+const referenciaFija = { id: '9007199254740993', clave: 'POBLACION', nombre: 'Población municipal', unidadMedida: 'personas',
+  ultimaVersion: { id: '1', version: 1, valor: '100000.25', fuente: 'Fuente sintética', vigenteDesde: '2027-01-01', autorizadoPor: '1', autorizadoEn: '2026-12-08T12:00:00.000Z' } };
+const historialFijo = { ...referenciaFija, valores: [referenciaFija.ultimaVersion] };
+test('Variables fijas registra y autoriza sin perder precisión, y conserva el historial al añadir un valor', async () => {
+  auth.user = { ...usuario, rol: 'administrador' };
+  responses.push({ data: [] });
+  const { state } = await renderComponent(AdminVariablesFijasView);
+  await setImmediate();
+  assert.equal(state.comprobado, true);
+  Object.assign(state.formulario, { clave: 'POBLACION', nombre: 'Población municipal', unidadMedida: 'personas', valor: '100000.25', fuente: 'Fuente sintética', vigenteDesde: '2027-01-01' });
+  responses.push({ data: historialFijo }); await state.guardar();
+  assert.equal(requests.at(-1).url, '/administracion/variables-fijas');
+  assert.equal(JSON.parse(requests.at(-1).data).valor, '100000.25');
+  assert.equal(JSON.parse(requests.at(-1).data).autorizadoPor, undefined);
+  assert.equal(state.seleccionada.ultimaVersion.version, 1);
+  Object.assign(state.formulario, { valor: '100001.125', fuente: 'Fuente siguiente', vigenteDesde: '2028-01-01' });
+  responses.push({ status: 409, data: { detail: 'La referencia cambió. Recarga.' } });
+  await state.guardar();
+  assert.equal(state.formulario.valor, '100001.125'); assert.equal(state.seleccionada.valores.length, 1);
+  assert.equal(JSON.parse(requests.at(-1).data).version, 1);
+  assert.equal(state.error, 'La referencia cambió. Recarga.');
+  state.nueva(); assert.equal(state.creando, true); assert.equal(state.formulario.valor, '');
+});
+test('Variables fijas bloquea escrituras ante carga fallida, otros perfiles y sesión cambiada', async () => {
+  for (const rol of ['captura', 'revision', 'consulta']) {
+    auth.user = { ...usuario, rol };
+    const { state } = await renderComponent(AdminVariablesFijasView);
+    await state.cargar(); await state.guardar(); assert.equal(state.comprobado, false);
+  }
+  assert.equal(requests.length, 0);
+  auth.user = { ...usuario, rol: 'administrador' };
+  responses.push({ status: 503, data: { detail: 'Falta SQL 013.' } });
+  const { state } = await renderComponent(AdminVariablesFijasView);
+  await setImmediate(); await state.guardar(); assert.equal(requests.length, 1); assert.equal(state.bloqueado, true);
+  let resolve;
+  api.defaults.adapter = config => new Promise(done => { resolve = data => done({ data, status: 200, config, headers: {}, statusText: '' }); });
+  const pending = state.cargar(); await setImmediate();
+  auth.user = null; await state.cargar(); resolve([referenciaFija]); await pending;
+  assert.deepEqual(state.referencias, []); assert.equal(state.comprobado, false);
+});
 
 test('seleccionar una agrupación conserva las otras ocho opciones del selector', async () => {
   auth.user=usuario;
@@ -574,7 +616,7 @@ test('la navegación administrativa reconoce la sección de indicadores al crear
   const { state, html } = await renderComponent(AdminView);
   assert.equal(state.activa('/administrador/indicadores'), true);
   assert.equal(state.activa('/administrador/usuarios'), false);
-  assert.deepEqual(state.secciones.map(s => s.nombre), ['Usuarios', 'Dependencias', 'Indicadores', 'Agrupaciones Temáticas', 'Familias', 'Respaldos por período']);
+  assert.deepEqual(state.secciones.map(s => s.nombre), ['Usuarios', 'Dependencias', 'Indicadores', 'Variables fijas', 'Agrupaciones Temáticas', 'Familias', 'Respaldos por período']);
   assert.match(html, /aria-label="Secciones de administración"/);
   assert.match(html, /administrador\/usuarios/);
   assert.match(html, /administrador\/dependencias/);
@@ -650,7 +692,7 @@ test('variables carga contexto y asigna solo después de confirmar la API, conse
   await form.guardar();
   assert.equal(requests.at(-1).method, 'put');
   assert.deepEqual(JSON.parse(requests.at(-1).data), { version: 1, variables: [{
-    id: entrada.id, codigo: 'N', descripcion: entrada.descripcion, unidadMedida: 'reportes', tipoDato: 'entero', dependenciaId: '7',
+    id: entrada.id, codigo: 'N', descripcion: entrada.descripcion, unidadMedida: 'reportes', tipoDato: 'entero', tipoVariable: null, dependenciaId: '7',
   }] });
   assert.equal(form.version, 2);
   assert.equal(form.hayCambios, false);

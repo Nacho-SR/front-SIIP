@@ -28,6 +28,9 @@ interface ResultadoOficial {
   motivo: string | null;
   calculadoEn: string;
   versionPublicacion?: string;
+  metaEsperada?: string | null;
+  umbralVerde?: string | null;
+  unidadResultado?: string | null;
 }
 
 interface IndicadorConsulta extends FichaConsulta {
@@ -38,6 +41,9 @@ interface IndicadorConsulta extends FichaConsulta {
   mensaje: string;
   versionPublicacion: string | null;
   versionRegla: string | null;
+  metaEsperada: string | null;
+  umbralVerde: string | null;
+  unidadResultado: string | null;
 }
 
 interface Conteos {
@@ -305,7 +311,10 @@ const indicadores = computed<IndicadorConsulta[]>(() =>
       versionPublicacion: publicado?.versionPublicacion ?? null,
       versionRegla: publicado
         ? String(publicado.metodologiaVersion)
-        : null
+        : null,
+      metaEsperada: publicado?.metaEsperada ?? null,
+      umbralVerde: publicado?.umbralVerde ?? null,
+      unidadResultado: publicado?.unidadResultado ?? null
     };
   })
 );
@@ -1001,6 +1010,9 @@ function etiquetaSemaforo(
     :mensaje-estado="fichaSeleccionada.mensaje"
     :version-publicacion="fichaSeleccionada.versionPublicacion"
     :version-regla="fichaSeleccionada.versionRegla"
+    :meta-esperada="fichaSeleccionada.metaEsperada"
+    :umbral-verde="fichaSeleccionada.umbralVerde"
+    :unidad-resultado="fichaSeleccionada.unidadResultado"
     @cerrar="cerrarFicha"
   />
 </template>

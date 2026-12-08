@@ -36,8 +36,9 @@ export async function leerContextoMetodologia(database: Database, id: string, ro
   if (row.activo) throw new HttpError(409, 'INDICADOR_ACTIVO', 'La metodología de un indicador activo no se puede modificar.');
   if (version !== row.version_variables) throw new HttpError(409, 'VARIABLES_DESACTUALIZADAS', 'Cambiaron las variables o sus responsables. Recarga antes de continuar.');
   const variables = (await database.query<Variable>(`SELECT v.id::text, v.codigo, v.descripcion, v.unidad_medida AS "unidadMedida",
-    v.tipo_dato AS "tipoDato", v.dependencia_id::text AS "dependenciaId", d.nombre AS "dependenciaNombre", d.activo AS "dependenciaActiva"
-    FROM variables_indicador v LEFT JOIN dependencias d ON d.id = v.dependencia_id WHERE v.indicador_id = $1 ORDER BY v.id`, [id])).rows;
+    v.tipo_dato AS "tipoDato", to_jsonb(v)->>'tipo_variable' AS "tipoVariable", v.dependencia_id::text AS "dependenciaId", d.nombre AS "dependenciaNombre", d.activo AS "dependenciaActiva"
+    FROM variables_indicador v LEFT JOIN dependencias d ON d.id = v.dependencia_id WHERE v.indicador_id = $1 ORDER BY v.id`, [id])).rows
+    .map(({ tipoVariable, ...v }) => tipoVariable == null ? v : { ...v, tipoVariable });
   const supported = regla.tipo === 'porcentaje_parte_total' && variables.length === 2 && variables.every(v => v.tipoDato === 'entero')
     && variables.some(v => v.id === regla.numeradorId) && variables.some(v => v.id === regla.denominadorId)
     && variables[0]!.unidadMedida.trim().toLowerCase() === variables[1]!.unidadMedida.trim().toLowerCase()

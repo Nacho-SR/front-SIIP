@@ -293,7 +293,7 @@ const grupos: GrupoCampos[] = [
         tipo: 'textarea',
         requerido: true,
         ayuda:
-          'Define cada variable y su significado, tal como se documenta en el Excel.'
+          'Define cada variable y su significado, dentro de la metodología del indicador.'
       },
       {
         clave: 'unidad',
@@ -676,8 +676,9 @@ function volver() {
       </h1>
 
       <p>
-        Completa la ficha metodológica conforme
-        a las columnas del Anexo 3.4 del SIIP.
+        Completa la información correspondiente a la ficha
+        metodológica del indicador conforme a los
+        lineamientos del SIIP Salamanca.
       </p>
     </header>
 
@@ -806,7 +807,7 @@ function volver() {
               </span>
 
               <small class="columna">
-                Columna {{ campo.columna }} del Excel
+                Columna {{ campo.columna }}
               </small>
 
               <textarea
@@ -888,8 +889,8 @@ function volver() {
     </form>
 
     <p class="nota">
-      Los campos se conservan como texto metodológico
-      para respetar el contenido del Excel.
+      La información registrada forma parte de la
+      documentación metodológica del indicador.
       El registro de un nuevo algoritmo no significa
       que ya esté implementado en el motor de
       cálculo de Captura.

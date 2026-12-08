@@ -24,6 +24,8 @@ import type {
 } from './modules/auth/auth.routes.js';
 
 import { HttpError } from './shared/http-error.js';
+import { referenciasRoutes } from './modules/administracion/referencias.routes.js';
+import type { ReferenciasRepository } from './modules/administracion/repositories/referencias.repository.js';
 
 // ============================================
 // USUARIOS Y DEPENDENCIAS
@@ -111,6 +113,7 @@ import {
 // ============================================
 
 type AppDependencies = AuthDependencies & {
+  referencias?: ReferenciasRepository;
   users?: UsersRepository;
   indicators?: IndicatorsRepository;
   classifications?: ClassificationsRepository;
@@ -292,6 +295,7 @@ export async function buildApp(
         prefix: '/administracion',
         repository: auth?.variables
       });
+      await api.register(referenciasRoutes, { prefix: '/administracion', repository: auth?.referencias });
 
       // ----------------------------------------
       // METODOLOGÍAS

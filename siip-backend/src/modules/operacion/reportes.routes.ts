@@ -340,7 +340,13 @@ export async function reportesRoutes(app: FastifyInstance, options: {
         const rows = (await pool.query(`SELECT DISTINCT ON (r.indicador_id) r.id::text AS "versionPublicacion",
       r.indicador_id::text AS "indicadorId",i.codigo AS "indicadorClave",i.nombre AS "indicadorNombre",
       to_char(r.periodo_inicio,'YYYY-MM-DD') AS "periodoInicio",r.version_metodologia AS "metodologiaVersion",
-      r.valor,r.semaforo,r.motivo,r.calculado_en AS "calculadoEn"
+      r.valor,r.semaforo,r.motivo,r.calculado_en AS "calculadoEn",
+      CASE WHEN to_jsonb(m)->'configuracion'->'semaforo'->>'tipo' IN ('porcentaje_meta', 'tendencia_meta')
+        THEN to_jsonb(m)->'configuracion'->'semaforo'->>'meta' ELSE NULL END AS "metaEsperada",
+      CASE WHEN m.tipo = 'porcentaje_parte_total' THEN m.verde_desde::text
+        WHEN to_jsonb(m)->'configuracion'->'semaforo'->>'tipo' = 'bandas'
+        THEN to_jsonb(m)->'configuracion'->'semaforo'->>'verde' ELSE NULL END AS "umbralVerde",
+      m.contexto->>'unidadResultado' AS "unidadResultado"
       FROM resultados_indicadores r JOIN indicadores i ON i.id=r.indicador_id
       JOIN metodologias_indicador m ON m.id=r.metodologia_id
       WHERE r.periodo_inicio = (date_trunc('year',$1::date) +

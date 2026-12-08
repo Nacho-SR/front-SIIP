@@ -28,7 +28,7 @@ test('PostgreSQL aislado: cierre, roles, envíos versionados, validación conjun
     assert.equal((await pool.query('SELECT current_schema() AS schema')).rows[0].schema,schema);
     for(const file of ['001_auth_propuesta.sql','002_auditoria_configuracion.sql','003_dependencia_revision.sql','004_rol_consulta.sql',
       '005_alta_indicadores.sql','006_variables_dependencias.sql','007_metodologias_indicador.sql','008_activacion_indicadores.sql',
-      '010_metodologia_configurable.sql','011_reportes_operativos.sql','012_versiones_reportes.sql']){
+      '010_metodologia_configurable.sql','011_reportes_operativos.sql','012_versiones_reportes.sql','013_variables_fijas.sql']){
       await pool.query(await readFile(new URL('../sql/'+file,import.meta.url),'utf8'));
     }
     const password='Synthetic-reportes-password-2026!', origin='http://localhost:5173';
