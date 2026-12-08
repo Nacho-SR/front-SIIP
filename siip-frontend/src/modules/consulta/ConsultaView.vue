@@ -10,6 +10,7 @@ import {
 import axios from 'axios';
 import api from '../../core/api';
 import { useAuthStore } from '../../store/auth.store';
+import { formatearDecimal } from '../../core/formatearDecimal';
 import FichaTecnicaModal from './components/FichaTecnicaModal.vue';
 import type {
   CatalogoConsulta,
@@ -24,10 +25,11 @@ interface ResultadoOficial {
   periodoInicio: string;
   metodologiaVersion: number;
   valor: string | null;
-  semaforo: 'verde' | 'amarillo' | 'rojo' | null;
+  semaforo: ColorSemaforo | null;
+  tipo?: 'incumplimiento';
   motivo: string | null;
   calculadoEn: string;
-  versionPublicacion?: string;
+  versionPublicacion?: string | null;
   metaEsperada?: string | null;
   umbralVerde?: string | null;
   unidadResultado?: string | null;
@@ -36,6 +38,7 @@ interface ResultadoOficial {
 interface IndicadorConsulta extends FichaConsulta {
   semaforo: ColorSemaforo | null;
   valorValidado: number | null;
+  valorExacto: string | null;
   periodoValidado: string | null;
   periodoEsperado: string | null;
   mensaje: string;
@@ -295,8 +298,9 @@ const indicadores = computed<IndicadorConsulta[]>(() =>
     return {
       ...indicador,
       periodoEsperado: esperado,
-      periodoValidado: publicado?.periodoInicio ?? null,
+      periodoValidado: publicado?.tipo==='incumplimiento'?null:publicado?.periodoInicio ?? null,
       valorValidado: valor,
+      valorExacto: valor === null ? null : publicado!.valor,
       semaforo,
       mensaje: publicado
         ? publicado.motivo ||
@@ -309,7 +313,7 @@ const indicadores = computed<IndicadorConsulta[]>(() =>
           ? 'No se pudo verificar la publicación oficial.'
           : 'Sin resultado oficial publicado para este período.',
       versionPublicacion: publicado?.versionPublicacion ?? null,
-      versionRegla: publicado
+      versionRegla: publicado && publicado.tipo!=='incumplimiento'
         ? String(publicado.metodologiaVersion)
         : null,
       metaEsperada: publicado?.metaEsperada ?? null,
@@ -706,8 +710,7 @@ function etiquetaSemaforo(
       No hay resultados oficiales disponibles
       para el corte seleccionado.
 
-      Esto no significa incumplimiento ni genera
-      automáticamente un color rojo o gris.
+      Los incumplimientos confirmados se identifican por separado en gris; la falta de publicación por sí sola no lo genera.
     </p>
 
     <p
@@ -820,8 +823,7 @@ function etiquetaSemaforo(
               {{
                 grupo.conteo.verde +
                 grupo.conteo.amarillo +
-                grupo.conteo.rojo +
-                grupo.conteo.gris
+              grupo.conteo.rojo
               }}
               con color oficial
             </span>
@@ -921,7 +923,7 @@ function etiquetaSemaforo(
                   {{
                     ind.valorValidado === null
                       ? '—'
-                      : `${ind.valorValidado.toLocaleString('es-MX')} ${ind.unidad}`
+                      : `${formatearDecimal(ind.valorExacto ?? ind.valorValidado)} ${ind.unidad}`
                   }}
                 </td>
 
@@ -1007,6 +1009,7 @@ function etiquetaSemaforo(
     :periodo-validado="fichaSeleccionada.periodoValidado"
     :periodo-esperado="fichaSeleccionada.periodoEsperado"
     :valor-validado="fichaSeleccionada.valorValidado"
+    :valor-exacto="fichaSeleccionada.valorExacto"
     :mensaje-estado="fichaSeleccionada.mensaje"
     :version-publicacion="fichaSeleccionada.versionPublicacion"
     :version-regla="fichaSeleccionada.versionRegla"

@@ -14,6 +14,9 @@ import {
 import axios from 'axios';
 import api from '../../core/api';
 import { useAuthStore } from '../../store/auth.store';
+import FuentesAutomaticas from '../../components/FuentesAutomaticas.vue';
+import ConciliarVariable,{type VariableConsolidada} from './ConciliarVariable.vue';
+import type { FuentesLectura } from '../../core/fuentes.types';
 
 type EstadoReporte =
   | 'enviado'
@@ -50,6 +53,10 @@ interface RespuestaRevision {
 }
 
 interface Previsualizacion {
+  unidadResultado?:string;
+  variablesConsolidadas?:VariableConsolidada[];
+  conciliaciones?:{variableId:string;valor:string;duplicados:string;documentoId:string}[];
+  fuentes?: FuentesLectura;
   estado:
     | 'calculado'
     | 'incompleto'
@@ -66,6 +73,8 @@ interface Previsualizacion {
 }
 
 interface ResultadoOficial {
+  versionPublicacion?:string|null;
+  unidadResultado?:string;
   indicadorId: string;
   indicadorClave: string;
   indicadorNombre: string;
@@ -216,7 +225,7 @@ async function cargarResultadoOficial(
       data.resultados.find(
         resultado =>
           resultado.indicadorId === indicadorId &&
-          resultado.periodoInicio === periodoInicio
+          resultado.periodoInicio === periodoInicio && resultado.versionPublicacion != null
       ) ?? null;
   } catch (cause) {
     if (idActual !== reporteId.value || generacionActual !== solicitud || sesionActual !== identidad.value) return;
@@ -616,11 +625,11 @@ onMounted(() => {
                 }}
                 <span
                   v-if="
-                    previsualizacion.valor !== null
+                    previsualizacion.valor !== null && previsualizacion.unidadResultado
                   "
                   class="result-unit"
                 >
-                  %
+                  {{ previsualizacion.unidadResultado }}
                 </span>
               </strong>
             </div>
@@ -780,10 +789,10 @@ onMounted(() => {
                   )
                 }}
                 <span
-                  v-if="resultadoOficial.valor !== null"
+                  v-if="resultadoOficial.valor !== null && resultadoOficial.unidadResultado"
                   class="result-unit"
                 >
-                  %
+                  {{ resultadoOficial.unidadResultado }}
                 </span>
               </strong>
             </div>
@@ -891,6 +900,8 @@ onMounted(() => {
         </p>
 
         <p v-if="reporte.estado === 'enviado' && !reporte.puedeAprobar" role="status">La aprobación queda bloqueada mientras el periodo siga abierto o el contexto no esté habilitado.</p>
+        <FuentesAutomaticas v-if="previsualizacion?.fuentes" :fuentes="previsualizacion.fuentes" conservadas />
+        <ConciliarVariable v-for="v in previsualizacion?.variablesConsolidadas??[]" :key="v.id+':'+v.versionConciliacion" :indicador-id="reporte.indicadorId" :periodo-inicio="reporte.periodoInicio" :variable="v" :versiones-conjunto="previsualizacion!.versionesConjunto" :conciliacion="previsualizacion?.conciliaciones?.find(c=>c.variableId===v.id)" :disabled="!puedeRevisar||!reporte.puedeAprobar||cargandoCalculo||procesando" @actualizar="cargarPrevisualizacion(reporteId)" />
         <section v-if="previsualizacion?.aportaciones?.length" aria-label="Aportaciones para la validación conjunta">
           <h3>Conjunto que se validará</h3>
           <article v-for="r in previsualizacion.aportaciones" :key="r.id" class="notes">

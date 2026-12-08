@@ -21,7 +21,7 @@ test('asignación y auditoría se confirman juntas, sin activar ni ejecutar fór
   const result = await f.repository.save('1', { version: 0, variables: [{ ...variable, dependenciaId: '7' }] }, '5');
   assert.equal(result.version, 1);
   const update = f.calls.find(c => c.sql.startsWith('UPDATE variables_indicador'));
-  assert.deepEqual(update.params, ['7', '1', '1', null]);
+  assert.deepEqual(update.params, ['7', '1', '1', null,null,null]);
   assert.ok(f.calls.some(c => c.sql.includes('FOR UPDATE')));
   assert.ok(f.calls.some(c => c.sql.includes('FOR SHARE')));
   assert.equal(f.calls.find(c => c.sql.includes('INSERT INTO auditoria')).params[0], '5');
@@ -33,6 +33,12 @@ test('una operación sin cambios conserva versión y no crea auditoría', async 
   const f = fixture();
   assert.equal((await f.repository.save('1', { version: 0, variables: [variable] }, '5')).version, 0);
   assert.equal(f.calls.some(c => /INSERT INTO auditoria|UPDATE indicadores/.test(c.sql)), false);
+});
+
+test('la asignación múltiple conserva y ordena identificadores mayores al entero seguro',async()=>{
+ const ids=['9007199254740993','9007199254740992'];const f=fixture({active:ids.map(id=>({id}))});
+ await f.repository.save('1',{version:0,variables:[{...variable,tipoVariable:'consolidada',consolidacion:'suma',dependencias:ids}]},'5');
+ assert.deepEqual(f.calls.find(c=>c.sql.includes('INSERT INTO variables_dependencias')).params,['1',['9007199254740992','9007199254740993']]);assert.deepEqual(ids,['9007199254740993','9007199254740992']);
 });
 test('clasificación se conserva si se omite y su cambio incrementa versión con auditoría', async () => {
   const f = fixture({ previous: [{ ...variable, tipoVariable: 'fija' }] });

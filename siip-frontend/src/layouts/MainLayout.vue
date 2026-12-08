@@ -56,6 +56,9 @@ const menuItems = computed<MenuItem[]>(() => [
     path: '/administrador',
     icono: '⚙',
     visible: authStore.isAdmin
+  },
+  {
+    label:'Justificaciones',path:'/justificaciones',icono:'▤',visible:authStore.isCapturista||authStore.isRevisor
   }
 ]);
 

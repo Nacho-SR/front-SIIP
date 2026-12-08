@@ -1,9 +1,10 @@
 import { HttpError } from '../../../shared/http-error.js';
 import { z } from 'zod';
 
-const meses = { Mensual: 1, Trimestral: 3, Semestral: 6, Anual: 12 } as const;
+export const mesesFrecuencia = { Mensual: 1, Trimestral: 3, Semestral: 6, Anual: 12 } as const;
+const meses=mesesFrecuencia;
 export const ZONA_HORARIA = 'America/Mexico_City';
-const fechaCalendario = z.iso.date().refine(fecha => fecha >= '1900-01-01');
+export const fechaCalendario = z.iso.date().refine(fecha => fecha >= '1900-01-01');
 export type Frecuencia = keyof typeof meses;
 export function fechaMexico(now: Date) {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: ZONA_HORARIA, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
@@ -30,6 +31,10 @@ export function periodoNatural(fecha: string, frecuencia: Frecuencia) {
 export function siguientePeriodo(fecha: string, frecuencia: Frecuencia) {
   const [year, month] = periodoNatural(fecha, frecuencia).inicio.split('-').map(Number);
   return inicio(year!, month! - 1 + meses[frecuencia]);
+}
+export function periodoAnterior(fecha: string, frecuencia: Frecuencia, anual = false) {
+  const [year, month] = periodoNatural(fecha, frecuencia).inicio.split('-').map(Number);
+  return inicio(year!, month! - 1 - (anual ? 12 : meses[frecuencia]));
 }
 export function inicioPeriodoValido(fecha: string, frecuencia: Frecuencia) {
   if (!fechaCalendario.safeParse(fecha).success || !Object.hasOwn(meses, frecuencia)) return false;

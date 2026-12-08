@@ -7,7 +7,8 @@ import type { ContextoMetodologia, GuardarMetodologia, Metodologia, Metodologias
 import { simularPorcentaje } from '../services/metodologia.service.js';
 import { simularMetodologiaConfigurable } from '../services/metodologia-configurable.service.js';
 import { operandosCalculo } from '../schemas/regla-configurable.schema.js';
-import type { Variable } from '../schemas/variables.schema.js';
+import {readVariables} from './variables.repository.js';
+import {responsablesVariable} from '../services/variables.service.js';
 
 export interface MetodologiaRepository {
   find(id: string): Promise<MetodologiasConfig>;
@@ -35,9 +36,7 @@ export async function leerMetodologias(database: Database, id: string): Promise<
 export async function leerContextoMetodologia(database: Database, id: string, row: Indicator, version: number, regla: ReglaMetodologia): Promise<ContextoMetodologia> {
   if (row.activo) throw new HttpError(409, 'INDICADOR_ACTIVO', 'La metodología de un indicador activo no se puede modificar.');
   if (version !== row.version_variables) throw new HttpError(409, 'VARIABLES_DESACTUALIZADAS', 'Cambiaron las variables o sus responsables. Recarga antes de continuar.');
-  const variables = (await database.query<Variable>(`SELECT v.id::text, v.codigo, v.descripcion, v.unidad_medida AS "unidadMedida",
-    v.tipo_dato AS "tipoDato", to_jsonb(v)->>'tipo_variable' AS "tipoVariable", v.dependencia_id::text AS "dependenciaId", d.nombre AS "dependenciaNombre", d.activo AS "dependenciaActiva"
-    FROM variables_indicador v LEFT JOIN dependencias d ON d.id = v.dependencia_id WHERE v.indicador_id = $1 ORDER BY v.id`, [id])).rows
+  const variables = (await readVariables(database,id))
     .map(({ tipoVariable, ...v }) => tipoVariable == null ? v : { ...v, tipoVariable });
   const supported = regla.tipo === 'porcentaje_parte_total' && variables.length === 2 && variables.every(v => v.tipoDato === 'entero')
     && variables.some(v => v.id === regla.numeradorId) && variables.some(v => v.id === regla.denominadorId)
@@ -52,7 +51,7 @@ export async function leerContextoMetodologia(database: Database, id: string, ro
     const claves = origenes.map(o => JSON.stringify(o));
     if (new Set(claves).size !== claves.length) throw new HttpError(422, 'OPERANDO_REPETIDO', 'No repitas la misma entrada con el mismo origen.');
   }
-  if (variables.some(v => v.dependenciaId && !v.dependenciaActiva)) throw new HttpError(422, 'DEPENDENCIA_NO_DISPONIBLE', 'Hay responsables inactivos. Revisa las asignaciones.');
+  if (variables.some(v => (v.dependenciaId && !v.dependenciaActiva)||v.dependencias?.some(d=>!d.activo))) throw new HttpError(422, 'DEPENDENCIA_NO_DISPONIBLE', 'Hay responsables inactivos. Revisa las asignaciones.');
   return contextoMetodologiaSchema.parse({ versionVariables: version, frecuencia: row.periodicidad, unidadResultado: row.unidad_medida,
     sentido: row.sentido, acumulacion: row.acumulacion_texto, variables,
     ficha: { clave: row.codigo, algoritmo: row.formula_texto, semaforizacion: row.regla_semaforo_texto } });
@@ -95,7 +94,7 @@ export function createMetodologiaRepository(pool: Pool): MetodologiaRepository {
         const before = await leerMetodologias(client, id);
         if (before.version !== data.version) throw new HttpError(409, 'METODOLOGIA_DESACTUALIZADA', 'Otra persona guardó una metodología. Recarga antes de guardar.');
         const snapshot = await leerContextoMetodologia(client, id, row, data.versionVariables, data.regla);
-        const ids = [...new Set(snapshot.variables.map(v => v.dependenciaId).filter((value): value is string => value !== null))].sort();
+        const ids = [...new Set(snapshot.variables.flatMap(responsablesVariable))].sort();
         if (ids.length) {
           const active = await client.query('SELECT id FROM dependencias WHERE id = ANY($1::bigint[]) AND activo ORDER BY id FOR SHARE', [ids]);
           if (active.rows.length !== ids.length) throw new HttpError(422, 'DEPENDENCIA_NO_DISPONIBLE', 'Hay responsables inactivos. Revisa las asignaciones.');

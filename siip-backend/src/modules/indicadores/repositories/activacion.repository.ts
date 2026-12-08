@@ -4,14 +4,17 @@ import { HttpError } from '../../../shared/http-error.js';
 import { leerContextoMetodologia, leerIndicadorMetodologia, leerMetodologias } from './metodologia.repository.js';
 import { activarIndicadorSchema } from '../schemas/activacion.schema.js';
 import type { Activacion, ActivarIndicador, PreparacionActivacion } from '../schemas/activacion.schema.js';
-import { inicioPeriodoValido, minimoInicio, type Frecuencia } from '../services/periodos.service.js';
-import { pendientesMetodologia } from '../services/metodologia-configurable.service.js';
+import { inicioPeriodoValido, minimoInicio,fechaMexico,periodoNatural, type Frecuencia } from '../services/periodos.service.js';
+import { pendientesMetodologia, idsPeriodicos } from '../services/metodologia-configurable.service.js';
+import { referenciasVigentes, minimoConReferencias,resolverAcumulaciones } from '../../operacion/repositories/fuentes.repository.js';
+import {configuracionAcumulacion} from '../services/acumulacion.service.js';
+import {responsablesVariable} from '../services/variables.service.js';
 
 export interface ActivacionRepository {
   find(id: string): Promise<PreparacionActivacion>;
   activate(id: string, data: ActivarIndicador, actorId: string): Promise<PreparacionActivacion>;
 }
-async function preparacion(database: Pool | PoolClient, id: string, clock: () => Date, lock = false): Promise<PreparacionActivacion> {
+async function preparacion(database: Pool | PoolClient, id: string, clock: () => Date, lock = false,storageAvailable=false): Promise<PreparacionActivacion> {
   const row = await leerIndicadorMetodologia(database, id, lock);
   const current = (await leerMetodologias(database, id)).metodologias[0];
   const rows = (await database.query<Omit<Activacion, 'creadoEn' | 'desactivadoEn'> & { creadoEn: Date; desactivadoEn: Date | null }>(`SELECT a.id::text, a.metodologia_id::text AS "metodologiaId",
@@ -21,6 +24,7 @@ async function preparacion(database: Pool | PoolClient, id: string, clock: () =>
     WHERE a.indicador_id = $1 ORDER BY a.primer_periodo DESC, a.id DESC`, [id])).rows;
   const historial = rows.map(row => ({ ...row, creadoEn: row.creadoEn.toISOString(), desactivadoEn: row.desactivadoEn?.toISOString() ?? null }));
   const pendientes: string[] = [];
+  let inicioMinimo = minimoInicio(row.periodicidad as Frecuencia, clock());
   if (row.activo) pendientes.push('El indicador ya está activo.');
   if (!current) pendientes.push('Guarda primero una metodología de cálculo y semáforo.');
   if (!row.activo && current) {
@@ -28,8 +32,13 @@ async function preparacion(database: Pool | PoolClient, id: string, clock: () =>
       const snapshot = await leerContextoMetodologia(database, id, row, current.contexto.versionVariables, current.regla);
       pendientes.push(...pendientesMetodologia(current.regla, snapshot));
       if (!isDeepStrictEqual(snapshot, current.contexto)) pendientes.push('La ficha o sus responsables cambiaron. Guarda nuevamente la metodología para actualizar su contexto.');
-      if (snapshot.variables.some(v => !v.dependenciaId)) pendientes.push('Asigna una dependencia responsable a todas las variables.');
-      const ids = [...new Set(snapshot.variables.map(v => v.dependenciaId).filter((value): value is string => value !== null))].sort();
+      const periodicas = snapshot.variables.filter(v => idsPeriodicos(current.regla).includes(v.id));
+      if(periodicas.some(v=>v.consolidacion==='rectificacion')&&!storageAvailable)pendientes.push('Configura Cloudflare R2 privado: la rectificación por solapamiento requiere evidencia PDF para capturar y conciliar.');
+      if (periodicas.some(v => !responsablesVariable(v).length)) pendientes.push('Asigna dependencias responsables a todas las variables periódicas utilizadas.');
+      inicioMinimo = await minimoConReferencias(database, current.regla, row.periodicidad as Frecuencia, inicioMinimo);
+      const acumulacion=configuracionAcumulacion(current.regla,snapshot);if(acumulacion&&acumulacion.inicioBloque>inicioMinimo)inicioMinimo=acumulacion.inicioBloque;
+      await referenciasVigentes(database, current.regla, snapshot, inicioMinimo);
+      const ids = [...new Set(periodicas.flatMap(responsablesVariable))].sort();
       if (lock && ids.length) {
         const active = await database.query('SELECT id FROM dependencias WHERE id = ANY($1::bigint[]) AND activo ORDER BY id FOR SHARE', [ids]);
         if (active.rows.length !== ids.length) pendientes.push('Hay dependencias responsables inactivas.');
@@ -46,17 +55,17 @@ async function preparacion(database: Pool | PoolClient, id: string, clock: () =>
   if (!row.activo && historial.some(a => a.desactivadoEn === null)) pendientes.push('Existe una activación abierta incompatible con el estado del indicador. Requiere revisión técnica.');
   const frecuencia = row.periodicidad as Frecuencia;
   return { indicadorId: id, activo: row.activo, metodologiaId: current?.id ?? null, versionMetodologia: current?.version ?? 0,
-    frecuencia, minimoInicio: minimoInicio(frecuencia, clock()),
+    frecuencia, minimoInicio: inicioMinimo,
     puedeActivar: pendientes.length === 0, pendientes, historial };
 }
 function databaseError(error: unknown): never {
   if (['42P01', '42703'].includes((error as { code?: string }).code ?? '')) throw new HttpError(503, 'ACTIVACION_NO_CONFIGURADA', 'Falta preparar las tablas de activación. Comprueba SQL 007 y 008 en la base del backend.');
   throw error;
 }
-export function createActivacionRepository(pool: Pool, clock = () => new Date()): ActivacionRepository {
+export function createActivacionRepository(pool: Pool, clock = () => new Date(),storageAvailable=false): ActivacionRepository {
   return {
     async find(id) {
-      try { return await preparacion(pool, id, clock); }
+      try { return await preparacion(pool, id, clock,false,storageAvailable); }
       catch (error) { return databaseError(error); }
     },
     async activate(id, input, actorId) {
@@ -64,16 +73,20 @@ export function createActivacionRepository(pool: Pool, clock = () => new Date())
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
-        const before = await preparacion(client, id, clock, true);
+        const before = await preparacion(client, id, clock, true,storageAvailable);
         if (!before.puedeActivar) throw new HttpError(409, 'ACTIVACION_INCOMPLETA', before.pendientes.join(' '));
         if (data.metodologiaId !== before.metodologiaId) throw new HttpError(409, 'METODOLOGIA_DESACTUALIZADA', 'Cambió la metodología preparada. Recarga antes de activar.');
         if (!inicioPeriodoValido(data.primerPeriodo, before.frecuencia) || data.primerPeriodo < before.minimoInicio) {
           throw new HttpError(422, 'PERIODO_INICIAL_INVALIDO', `Selecciona un inicio natural de ${before.frecuencia.toLowerCase()}, desde ${before.minimoInicio}.`);
         }
+        const actual = (await leerMetodologias(client, id)).metodologias[0]!;
+        await referenciasVigentes(client, actual.regla, actual.contexto, data.primerPeriodo);
+        const acumulaciones=await resolverAcumulaciones(client,id,actual.id,actual.regla,actual.contexto,data.primerPeriodo);
+        if(acumulaciones?.some(a=>a.periodos.some(p=>p.valor===null&&periodoNatural(p.periodoInicio,actual.contexto.frecuencia).fin<fechaMexico(clock()))))throw new HttpError(409,'ANTECEDENTES_INICIALES_FALTANTES','Registra los antecedentes documentados de los periodos anteriores ya concluidos, o elige comenzar en un bloque nuevo. Los que todavía no terminan deberán documentarse antes del primer envío.');
         await client.query(`INSERT INTO activaciones_indicador (indicador_id, metodologia_id, primer_periodo, creado_por)
           VALUES ($1,$2,$3::date,$4)`, [id, data.metodologiaId, data.primerPeriodo, actorId]);
         await client.query('UPDATE indicadores SET activo = true, actualizado_en = now() WHERE id = $1', [id]);
-        const after = await preparacion(client, id, clock);
+        const after = await preparacion(client, id, clock,false,storageAvailable);
         await client.query(`INSERT INTO auditoria_configuracion (actor_id, entidad, registro_id, accion, antes, despues)
           VALUES ($1,'indicadores',$2,'activar',$3::jsonb,$4::jsonb)`, [actorId, id, JSON.stringify(before), JSON.stringify(after)]);
         await client.query('COMMIT'); return after;

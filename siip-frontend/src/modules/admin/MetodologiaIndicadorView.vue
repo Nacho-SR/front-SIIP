@@ -12,6 +12,7 @@ interface Origen { origen: 'periodica' | 'historica' | 'referencia'; variableId?
 interface Variable { id: string; codigo: string; descripcion: string; unidadMedida: string; tipoDato: string; dependenciaId: string | null; dependenciaNombre: string | null; dependenciaActiva: boolean | null; }
 interface ReglaConfigurable {
   tipo: 'configurable';
+  acumulacion?:{meses:number;inicioBloque:string};
   calculo: { tipo: TipoCalculo; factor?: string; sumandos?: Origen[]; [campo: string]: unknown; };
   semaforo: { tipo: string; sentido?: string; amarillo?: string; verde?: string; incluyeAmarillo?: boolean; incluyeVerde?: boolean; meta?: string | null; incrementoMaximoAmarillo?: string; [campo: string]: unknown; };
 }
@@ -27,7 +28,7 @@ const tiposCalculo: Record<TipoCalculo, { nombre: string; formula: string; campo
   complemento: { nombre: 'Complemento', formula: '(Base − parte) / base × factor', campos: ['base', 'parte'], factor: true },
   crecimiento_real: { nombre: 'Crecimiento real con inflación', formula: '((Actual / anterior) / (1 + inflación / 100) − 1) × 100', campos: ['actual', 'anterior', 'inflacion'] },
   directo: { nombre: 'Valor directo', formula: 'Valor de la variable seleccionada', campos: ['variable'] },
-  suma: { nombre: 'Suma de entradas', formula: 'Suma de entradas; no acumula periodos automáticamente', campos: [] },
+  suma: { nombre: 'Suma de entradas', formula: 'Suma de entradas evaluadas; la acumulación entre periodos se configura por separado', campos: [] },
 };
 const tiposSemaforo: Record<TipoSemaforo, string> = {
   bandas_ascendentes: 'Bandas: valores altos favorables', bandas_descendentes: 'Bandas: valores bajos favorables',
@@ -46,6 +47,8 @@ const tipoCalculo = ref<TipoCalculo | ''>(''), tipoSemaforo = ref<TipoSemaforo |
 const origenes = reactive<Record<string, Origen>>({}), pruebas = reactive<Record<string, string>>({});
 const numeroSumandos = ref(2), factor = ref('100'), amarillo = ref(''), verde = ref(''), meta = ref(''), incrementoMaximoAmarillo = ref('');
 const incluyeAmarillo = ref(true), incluyeVerde = ref(true), historialTexto = ref('');
+const intervaloAcumulacion=ref(''),aniosAcumulacion=ref(1),inicioBloque=ref('');
+const esAcumulable=computed(()=>!!indicador.value&&indicador.value.campos.condicionAcumulacion!=='No acumulable');
 const cargando = ref(true), guardando = ref(false), simulando = ref(false), cargaCompleta = ref(false);
 const error = ref(''), mensaje = ref(''), resultado = ref<Resultado | null>(null);
 const campos = computed(() => tipoCalculo.value === 'suma'
@@ -77,11 +80,12 @@ const regla = computed<ReglaConfigurable | null>(() => {
     case 'tendencia_meta': semaforo = { tipo: 'tendencia_meta', meta: meta.value.trim() || null, incrementosVerde: 2, noIncrementosAmarillo: 2, noIncrementosRojo: 3, secuenciasMixtas: 'pendiente' }; break;
     case 'comparacion_anterior': semaforo = { tipo: 'comparacion_anterior', incrementoMaximoAmarillo: incrementoMaximoAmarillo.value.trim(), ceroEsVerde: true }; break;
   }
-  return { tipo: 'configurable', calculo, semaforo };
+  return { tipo: 'configurable', calculo, semaforo,...(esAcumulable.value&&intervaloAcumulacion.value?{acumulacion:{meses:intervaloAcumulacion.value==='anios'?aniosAcumulacion.value*12:Number(intervaloAcumulacion.value),inicioBloque:inicioBloque.value}}:{}) };
 });
 const decimalValido = (v: string) => /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(v) && v.length <= 34 && v.replace(/[-.]/g, '').length <= 32;
 const reglaValida = computed(() => {
   if (!regla.value || !campos.value.length) return false;
+  if(esAcumulable.value&&(!regla.value.acumulacion||!inicioBloque.value||(intervaloAcumulacion.value==='anios'&&(!Number.isInteger(aniosAcumulacion.value)||aniosAcumulacion.value<1||aniosAcumulacion.value>100))))return false;
   if (tipoCalculo.value === 'suma' && (!Number.isInteger(numeroSumandos.value) || numeroSumandos.value < 2 || numeroSumandos.value > 50)) return false;
   if (campos.value.some(c => { const o = fuente(origenes[c] ?? fuenteVacia()); return o.origen === 'referencia' ? !o.clave : !variables.value.some(v => v.id === o.variableId); })) return false;
   if (tipoCalculo.value && tiposCalculo[tipoCalculo.value].factor && !decimalValido(factor.value.trim())) return false;
@@ -103,16 +107,17 @@ function iguales(a: unknown, b: unknown): boolean {
 }
 const hayCambios = computed(() => !ultima.value || !iguales(regla.value, normalizar(ultima.value.regla)) || versionVariables.value !== ultima.value.contexto.versionVariables
   || (['clave', 'algoritmo', 'semaforizacion'] as const).some(k => indicador.value?.campos[k] !== ultima.value?.contexto.ficha?.[k]));
-const necesitaIntegracion = computed(() => !!regla.value && (tipoCalculo.value !== 'porcentaje_parte_total' || tipoSemaforo.value !== 'bandas_ascendentes'
-  || campos.value.some(c => origenes[c]?.origen !== 'periodica') || indicador.value?.campos.condicionAcumulacion !== 'No acumulable'));
+const necesitaIntegracion = computed(() => !!regla.value && campos.value.every(c => origenes[c]?.origen !== 'periodica'));
 function aplicar(data: Configuracion) {
   configuracion.value = data;
   for (const key of Object.keys(origenes)) delete origenes[key];
   for (const key of Object.keys(pruebas)) delete pruebas[key];
   historialTexto.value = ''; resultado.value = null;
+  intervaloAcumulacion.value='';inicioBloque.value='';aniosAcumulacion.value=1;
   const saved = data.metodologias[0];
   if (!saved) { tipoCalculo.value = ''; tipoSemaforo.value = ''; factor.value = '100'; amarillo.value = ''; verde.value = ''; meta.value = ''; incrementoMaximoAmarillo.value = ''; return; }
   const r = normalizar(saved.regla);
+  if(r.acumulacion){intervaloAcumulacion.value=r.acumulacion.meses%12===0?'anios':String(r.acumulacion.meses);aniosAcumulacion.value=r.acumulacion.meses/12;inicioBloque.value=r.acumulacion.inicioBloque;}
   tipoCalculo.value = r.calculo.tipo; numeroSumandos.value = r.calculo.sumandos?.length ?? 2;
   prepararOperandos();
   campos.value.forEach((c, i) => { const o = r.calculo.tipo === 'suma' ? r.calculo.sumandos?.[i] : r.calculo[c] as Origen | undefined; origenes[c] = { ...fuenteVacia(), ...o }; });
@@ -182,7 +187,7 @@ onUnmounted(() => { ++solicitud; controlador?.abort(); });
     <div v-if="error" class="error" role="alert"><p>{{ error }}</p><button type="button" class="btn-secundario" :disabled="cargando || guardando || simulando" @click="cargar">Recargar configuración y descartar cambios</button></div>
     <p v-if="mensaje" role="status" class="nota">{{ mensaje }}</p>
     <template v-if="indicador && cargaCompleta">
-      <nav class="acciones" aria-label="Preparación del indicador"><router-link class="btn-secundario" :to="{ name: 'AdministradorVariablesIndicador', params: { id } }">Variables y dependencias</router-link><router-link class="btn-secundario" :to="{ name: 'AdministradorActivacionIndicador', params: { id } }">Revisar preparación y activación</router-link></nav>
+      <nav class="acciones" aria-label="Preparación del indicador"><router-link class="btn-secundario" :to="{ name: 'AdministradorVariablesIndicador', params: { id } }">Variables y dependencias</router-link><router-link class="btn-secundario" :to="{ name: 'AdministradorAntecedentesIndicador', params: { id } }">Antecedentes iniciales</router-link><router-link class="btn-secundario" :to="{ name: 'AdministradorActivacionIndicador', params: { id } }">Revisar preparación y activación</router-link></nav>
       <p v-if="indicador.activo" class="nota" role="status">El indicador está activo. Su cálculo y semáforo están en solo lectura.</p>
       <details class="referencia"><summary>Consultar la ficha documental</summary><h3>Algoritmo de la ficha</h3><pre>{{ indicador.campos.algoritmo }}</pre><h3>Semaforización de la ficha</h3><pre>{{ indicador.campos.semaforizacion }}</pre><p>Selecciona sus tipos y parámetros explícitos. El texto no se ejecuta ni se interpreta como aprobación.</p></details>
       <p class="nota">Cálculo y semáforo se configuran por separado y se guardan juntos como una nueva versión. Guardar no activa el indicador ni publica resultados.</p>
@@ -194,9 +199,9 @@ onUnmounted(() => { ++solicitud; controlador?.abort(); });
           <label v-if="tipoCalculo === 'suma'">Número de sumandos<input v-model.number="numeroSumandos" type="number" min="2" max="50" required /></label>
           <div v-for="campo in campos" :key="campo" class="operando"><h4>{{ tituloOperando(campo) }}</h4>
             <div v-if="origenes[campo]" class="campos-grid">
-              <label>Origen<select v-model="origenes[campo].origen"><option value="periodica">Captura periódica</option><option value="historica">Antecedente automático — pendiente de integración</option><option value="referencia">Referencia fija — pendiente de integración</option></select></label>
+              <label>Origen<select v-model="origenes[campo].origen"><option value="periodica">Captura periódica</option><option value="historica">Antecedente de entrada validada</option><option value="referencia">Referencia fija autorizada</option></select></label>
               <label v-if="origenes[campo].origen !== 'referencia'">Variable<select v-model="origenes[campo].variableId" required><option value="" disabled>Selecciona una variable registrada</option><option v-for="v in variables" :key="v.id" :value="v.id">{{ v.codigo }} — {{ v.descripcion }} ({{ v.unidadMedida }})</option></select></label>
-              <label v-else>Clave de la referencia requerida<input v-model="origenes[campo].clave" type="text" maxlength="100" required /><small>Usa la clave de <router-link :to="{ name: 'AdministradorVariablesFijas' }">Variables fijas</router-link>. El cálculo conserva su bloqueo hasta integrar la recuperación automática; este campo no registra ni modifica su valor.</small></label>
+              <label v-else>Clave de la referencia requerida<input v-model="origenes[campo].clave" type="text" maxlength="100" required /><small>Usa la clave exacta de <router-link :to="{ name: 'AdministradorVariablesFijas' }">Variables fijas</router-link>. Se recuperará su valor vigente al inicio del periodo; este campo no modifica el valor.</small></label>
               <label v-if="origenes[campo].origen === 'historica'">Periodo del antecedente<select v-model="origenes[campo].periodo"><option value="periodo_anterior">Periodo natural anterior</option><option value="mismo_periodo_anio_anterior">Mismo periodo del año anterior</option></select></label>
             </div>
           </div>
@@ -217,12 +222,17 @@ onUnmounted(() => { ++solicitud; controlador?.abort(); });
           <p v-if="tipoSemaforo === 'tendencia_meta'" class="nota">Verde por meta del resultado evaluado o dos incrementos consecutivos; amarillo tras dos cambios sin incremento; rojo tras tres. Secuencias mixtas pendientes: sin color. No se saltan periodos ausentes.</p>
           <template v-if="tipoSemaforo === 'comparacion_anterior'"><label>Incremento máximo para amarillo<input v-model="incrementoMaximoAmarillo" type="text" inputmode="decimal" maxlength="34" required /></label><p>Cero o disminución: verde. Sin cambio positivo o incremento hasta el límite: amarillo. Incremento mayor: rojo. Usa la unidad del resultado (por ejemplo, 2 quejas por mil).</p></template>
         </fieldset>
-        <p v-if="necesitaIntegracion" class="nota" role="status">Puede guardarse como preparación. Requiere completar su integración operativa antes de activar; antecedentes y referencias no serán campos editables de Captura.</p>
+        <fieldset v-if="esAcumulable" :disabled="bloqueado"><legend>Acumulación entre periodos</legend><div class="campos-grid">
+          <label>¿Cada cuánto reinicia el acumulado?<select v-model="intervaloAcumulacion" required><option value="" disabled>Selecciona el intervalo</option><option value="2">Cada 2 meses</option><option value="3">Cada trimestre</option><option value="6">Cada semestre</option><option value="anios">Cada X años</option></select></label>
+          <label v-if="intervaloAcumulacion==='anios'">Número de años<input v-model.number="aniosAcumulacion" type="number" min="1" max="100" required /></label>
+          <label>Inicio del primer bloque<input v-model="inicioBloque" type="date" min="1900-01-01" max="9999-12-31" required /><small>Inicio de bimestre, trimestre o semestre natural; para X años, 1 de enero del año elegido. Debe contener periodos completos de captura.</small></label>
+        </div><p>Se publica el avance acumulado al cierre de cada captura. Configura en Variables y dependencias si cada entrada es Dato del periodo o Total ya acumulado. Las referencias fijas no se suman. Si el bloque comienza antes de la activación, se requieren antecedentes documentados de los datos que deban sumarse.</p></fieldset>
+        <p v-if="necesitaIntegracion" class="nota" role="status">La evaluación sin ninguna aportación periódica sigue sin integración operativa. El servidor comprobará los pendientes antes de activar.</p>
         <p v-if="ultima" class="nota">Última versión: {{ ultima.version }}. Las anteriores se conservan; los responsables se revisan al activar.</p>
         <div class="acciones"><button class="btn-principal" type="submit" :disabled="bloqueado || !reglaValida || !hayCambios">{{ guardando ? 'Guardando…' : 'Guardar cálculo y semáforo' }}</button><button class="btn-secundario" type="button" :disabled="bloqueado" @click="aplicar(configuracion)">Descartar cambios del formulario</button></div>
       </form>
       <form v-if="regla" class="prueba" @submit.prevent="simular"><fieldset :disabled="bloqueado"><legend>3. Probar la configuración seleccionada</legend>
-        <p>Valores manuales exclusivamente de prueba. No se guardan ni se usan como antecedentes reales. El cálculo y semáforo son los seleccionados arriba.</p>
+        <p>Valores manuales exclusivamente de prueba. No se guardan ni se usan como antecedentes reales. El cálculo y semáforo son los seleccionados arriba. En un acumulable, introduce aquí el total acumulado que deseas simular; esta prueba aritmética no consulta periodos de la base.</p>
         <div class="campos-grid"><label v-for="campo in campos" :key="campo">{{ tituloOperando(campo) }} de prueba<input v-model="pruebas[campo]" type="text" inputmode="decimal" maxlength="34" required /></label></div>
         <label v-if="tipoSemaforo === 'tendencia_meta' || tipoSemaforo === 'comparacion_anterior'">Resultados anteriores de prueba<textarea v-model="historialTexto" rows="3" /><small>Hasta tres, uno por línea, del más antiguo al más reciente, simulando periodos contiguos validados. No se consulta el historial real.</small></label>
         <button class="btn-secundario" type="submit" :disabled="bloqueado || !reglaValida">{{ simulando ? 'Simulando…' : 'Simular cálculo y semáforo' }}</button>

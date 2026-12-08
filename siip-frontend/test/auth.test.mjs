@@ -132,12 +132,31 @@ test('rutas de captura, revisión y administración mantienen roles exclusivos',
       ['/administrador/variables-fijas', 'administrador'],
       ['/administrador/indicadores/1/variables', 'administrador'],
       ['/administrador/indicadores/nuevo', 'administrador'],
+      ['/administrador/cierres','administrador'],['/administrador/indicadores/1/antecedentes','administrador'],
     ]) {
       await router.replace(path);
       assert.equal(router.currentRoute.value.path, rol === allowed
         ? path === '/administrador' ? '/administrador/usuarios' : path : '/');
     }
   }
+});
+
+test('Justificaciones permite captura/revisión y mantiene bloqueado Consulta',async()=>{
+ auth.initialized=true;
+ for(const rol of ['captura','revision','consulta','administrador']){auth.user={...usuario,rol};await router.replace('/');await router.replace('/justificaciones');assert.equal(router.currentRoute.value.path,['captura','revision'].includes(rol)?'/justificaciones':'/');}
+});
+
+test('conciliar requiere duplicados, motivo y PDF y envía versiones del conjunto sin editar aportes',async()=>{
+ auth.user={...usuario,rol:'revision'};
+ const{default:Componente}=await vite.ssrLoadModule('/src/modules/review/ConciliarVariable.vue');
+ const variable={id:'1',codigo:'N',descripcion:'Personas',tipoDato:'entero',unidadMedida:'personas',versionConciliacion:0,aportes:[{dependenciaId:'7',dependenciaNombre:'A',valor:'10',documentoId:'3'},{dependenciaId:'8',dependenciaNombre:'B',valor:'15',documentoId:'4'}]};
+ responses.push({data:{documentos:[],almacenamientoDisponible:false}});
+ const{state,html}=await renderComponent(Componente,undefined,{indicadorId:'2',periodoInicio:'2027-01-01',variable,versionesConjunto:{'11':1,'12':1},disabled:false});await setImmediate();
+ assert.match(html,/suma de aportes menos duplicados/);
+ const antes=requests.length;await state.guardar();assert.equal(requests.length,antes);assert.match(state.error,/duplicados/);
+ state.duplicados='5';state.motivo='Cinco repeticiones comprobadas';state.documento='9';responses.push({data:{valor:'20'}});await state.guardar();
+ assert.deepEqual(JSON.parse(requests.at(-1).data),{version:0,duplicados:'5',motivo:'Cinco repeticiones comprobadas',documentoId:'9',versionesConjunto:{'11':1,'12':1}});
+ assert.deepEqual(variable.aportes.map(a=>a.valor),['10','15']);
 });
 
 test('Consulta recupera su sesión sin dependencia y accede a las rutas de lectura', async () => {
@@ -222,6 +241,7 @@ test('el menú lateral conserva el diseño y muestra solo las opciones del perfi
     if (rol === 'captura') expected.push('Captura');
     if (rol === 'revision') expected.push('Seguimiento');
     if (rol === 'administrador') expected.push('Administrador');
+    if (rol === 'captura'||rol==='revision') expected.push('Justificaciones');
     assert.deepEqual(state.opcionesVisibles.map(({ label }) => label), expected);
     assert.match(html, /class="sidebar-nav"/);
     assert.match(html, /Cuenta de prueba/);
@@ -617,7 +637,7 @@ test('la navegación administrativa reconoce la sección de indicadores al crear
   const { state, html } = await renderComponent(AdminView);
   assert.equal(state.activa('/administrador/indicadores'), true);
   assert.equal(state.activa('/administrador/usuarios'), false);
-  assert.deepEqual(state.secciones.map(s => s.nombre), ['Usuarios', 'Dependencias', 'Indicadores', 'Variables fijas', 'Agrupaciones Temáticas', 'Familias', 'Respaldos por período']);
+  assert.deepEqual(state.secciones.map(s => s.nombre), ['Usuarios', 'Dependencias', 'Indicadores', 'Variables fijas','Cierres y justificaciones', 'Agrupaciones Temáticas', 'Familias', 'Respaldos por período']);
   assert.match(html, /aria-label="Secciones de administración"/);
   assert.match(html, /administrador\/usuarios/);
   assert.match(html, /administrador\/dependencias/);
@@ -693,7 +713,7 @@ test('variables carga contexto y asigna solo después de confirmar la API, conse
   await form.guardar();
   assert.equal(requests.at(-1).method, 'put');
   assert.deepEqual(JSON.parse(requests.at(-1).data), { version: 1, variables: [{
-    id: entrada.id, codigo: 'N', descripcion: entrada.descripcion, unidadMedida: 'reportes', tipoDato: 'entero', tipoVariable: null, dependenciaId: '7',
+    id: entrada.id, codigo: 'N', descripcion: entrada.descripcion, unidadMedida: 'reportes', tipoDato: 'entero', tipoVariable: null, dependenciaId: '7',consolidacion:null,dependencias:[],modoAcumulacion:null,
   }] });
   assert.equal(form.version, 2);
   assert.equal(form.hayCambios, false);
@@ -783,7 +803,7 @@ test('cambiar cálculo y semáforo modifica la configuración que se simula y se
   form.origenes.anterior = { origen: 'historica', variableId: entrada.id, periodo: 'mismo_periodo_anio_anterior' };
   form.tipoSemaforo = 'bandas_descendentes'; form.amarillo = '10'; form.verde = '5';
   form.pruebas.actual = '120'; form.pruebas.anterior = '100';
-  assert.equal(form.reglaValida, true); assert.equal(form.necesitaIntegracion, true);
+  assert.equal(form.reglaValida, true); assert.equal(form.necesitaIntegracion, false);
   responses.push({ data: { valor: '20', semaforo: 'rojo', motivo: null } }); await form.simular();
   const simulated = JSON.parse(requests.at(-1).data);
   assert.equal(simulated.regla.calculo.tipo, 'variacion'); assert.equal(simulated.regla.calculo.numerador, undefined);

@@ -31,6 +31,11 @@ test('reportes: guards, filtros estrictos y esquema ausente fallan sin exponer S
     assert.equal((await app.inject({url:'/api/v1/operacion/seguimiento/reportes',headers})).statusCode,403);
   }
   account.rol='captura';
+  for(const rol of ['revision','administrador','consulta']){
+    account.rol=rol;
+    assert.equal((await app.inject({url:'/api/v1/operacion/indicadores/1/periodos/2027-01-01/fuentes',headers})).statusCode,403);
+  }
+  account.rol='captura';
   const missing=await app.inject({url:'/api/v1/operacion/reportes',headers});
   assert.equal(missing.statusCode,503,missing.body);assert.equal(missing.json().codigo,'OPERACION_NO_CONFIGURADA');
   assert.match(missing.json().detail,/SQL 011 y 012/);assert.doesNotMatch(missing.body,/PRIVATE_SQL_DETAIL/);

@@ -38,7 +38,8 @@ export const semaforoConfigurableSchema = z.discriminatedUnion('tipo', [
   }
 });
 export const reglaConfigurableSchema = z.strictObject({ tipo: z.literal('configurable'),
-  calculo: calculoConfigurableSchema, semaforo: semaforoConfigurableSchema });
+  calculo: calculoConfigurableSchema, semaforo: semaforoConfigurableSchema,
+  acumulacion:z.strictObject({meses:z.number().int().min(2).max(1200).refine(n=>[2,3,6].includes(n)||n%12===0),inicioBloque:z.iso.date()}).optional() });
 export type OrigenOperando = z.infer<typeof origenOperandoSchema>;
 export type CalculoConfigurable = z.infer<typeof calculoConfigurableSchema>;
 export type SemaforoConfigurable = z.infer<typeof semaforoConfigurableSchema>;

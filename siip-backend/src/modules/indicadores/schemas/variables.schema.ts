@@ -32,6 +32,9 @@ export const variableInputSchema = z.strictObject({
   tipoVariable: tipoVariableSchema.nullable().optional(),
 
   dependenciaId: idSchema.nullable(),
+  dependencias:z.array(idSchema).max(50).refine(v=>new Set(v).size===v.length,'No repitas dependencias.').optional(),
+  consolidacion:z.enum(['suma','rectificacion']).nullable().optional(),
+  modoAcumulacion:z.enum(['dato_periodo','total_acumulado']).nullable().optional(),
 });
 
 export const saveVariablesSchema = z.strictObject({
@@ -74,6 +77,7 @@ export const variableSchema = variableInputSchema.extend({
   tipoVariable: tipoVariableSchema.nullable().optional(),
   dependenciaNombre: z.string().nullable(),
   dependenciaActiva: z.boolean().nullable(),
+  dependencias:z.array(z.object({id:idSchema,nombre:z.string(),activo:z.boolean()})).optional(),
 });
 
 export const variablesConfigSchema = z.object({

@@ -84,6 +84,7 @@ beforeEach(async t => {
     if(sql.includes('FROM reportes_operativos r')) {
       assert.equal(params[0],auth.user.dependencia_id);assert.match(sql,/r.dependencia_id=\$1/);return {rows:[]};
     }
+    if(sql.includes('FROM cierres_periodo c')){assert.equal(params[1],auth.user.rol==='captura'?auth.user.dependencia_id:null);assert.match(sql,/dependenciaIds/);return{rows:[]};}
     if(sql.includes('FROM resultados_indicadores r')) {
       assert.equal(params[1],auth.user.rol==='captura'?auth.user.dependencia_id:null);
       assert.match(sql,/v.dependencia_id=\$2::bigint/);return {rows:[]};
@@ -91,7 +92,7 @@ beforeEach(async t => {
     assert.equal(params.length, 1);
     if (sql.includes('COALESCE(')) {
       assert.match(sql, /\$1::bigint IS NULL OR EXISTS/);
-      assert.match(sql, /v.indicador_id = i.id AND v.dependencia_id = \$1/);
+      assert.match(sql, /v.indicador_id = i.id AND \(v.dependencia_id = \$1 OR EXISTS/);
       assert.doesNotMatch(sql, /i\.\*|variables_texto|INSERT|UPDATE|DELETE/);
       return { rows: fichas.filter(f => params[0] === null || rows.some(row => row.indicadorId === f.id && row.dependenciaId === params[0])) };
     }
@@ -99,8 +100,8 @@ beforeEach(async t => {
       assert.match(sql, /WHERE id = \$1 AND activo/);
       return { rows: dependencies.filter(d => d.id === params[0]).map(({ activo, ...d }) => d) };
     }
-    assert.match(sql, /WHERE v.dependencia_id = \$1/);
-    assert.match(sql, /JOIN dependencias d ON d.id = v.dependencia_id AND d.activo/);
+    assert.match(sql, /WHERE \(v.dependencia_id = \$1 OR EXISTS/);
+    assert.match(sql, /JOIN dependencias d ON d.id = \$1 AND d.activo/);
     assert.doesNotMatch(sql, /INSERT|UPDATE|DELETE/);
     return { rows: rows.filter(row => row.dependenciaId === params[0]) };
   } };

@@ -1,5 +1,7 @@
 # Lote de pruebas de indicadores — 8 de diciembre de 2026
 
+> **Corte inicial.** Sus bloqueos y referencias propuestas describen la primera carga. La [ampliación comprobada](ampliacion-pruebas-indicadores-2026-12-08.md) actualiza el estado a 56 casos QA y siete cálculos operativos; conserva esta evidencia histórica.
+
 Base: **SIIP local, localhost:5432/public**. Autorización del usuario: altas ficticias por los endpoints existentes y prueba técnica con reloj simulado solo para estos datos. Agrupación 99 / Familia F99; nombres marcados PRUEBA y prefijo QA8DIC26.
 
 ## Resultado

@@ -100,12 +100,19 @@ export const envSchema = z.object({
   // IMAGEN INSTITUCIONAL
   // ------------------------------------------
 
+  R2_ACCOUNT_ID: z.string().trim().regex(/^(?:[a-fA-F0-9]{32})?$/).default(''),
+  R2_BUCKET: z.string().trim().default(''),
+  R2_ACCESS_KEY_ID: z.string().trim().default(''),
+  R2_SECRET_ACCESS_KEY: z.string().default(''),
+
   MAIL_SIGNATURE_IMAGE_PATH: z
     .string()
     .trim()
     .default('')
 
 }).superRefine((env, context) => {
+  const r2=[env.R2_ACCOUNT_ID,env.R2_BUCKET,env.R2_ACCESS_KEY_ID,env.R2_SECRET_ACCESS_KEY];
+  if(r2.some(Boolean)&&!r2.every(Boolean)) context.addIssue({code:'custom',path:['R2_BUCKET'],message:'Completa los cuatro campos R2 o déjalos vacíos. No hay almacenamiento local alternativo.'});
   // ==========================================
   // SEGURIDAD DE SESIONES
   // ==========================================

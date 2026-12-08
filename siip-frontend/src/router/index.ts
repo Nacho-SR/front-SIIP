@@ -128,6 +128,9 @@ const routes: Array<RouteRecordRaw> = [
       // ======================================
 
       {
+        path: 'justificaciones',name:'Justificaciones',component:()=>import('../modules/capture/JustificacionesView.vue'),meta:{requiredRoles:['captura','revision']}
+      },
+      {
         path: 'seguimiento',
 
         meta: {
@@ -172,6 +175,11 @@ const routes: Array<RouteRecordRaw> = [
         },
 
         children: [
+
+          // ----------------------------------
+          // CIERRES Y JUSTIFICACIONES
+          // ----------------------------------
+          {path:'cierres',name:'AdministradorCierres',component:()=>import('../modules/capture/JustificacionesView.vue')},
 
           // ----------------------------------
           // REDIRECCIÓN PRINCIPAL
@@ -227,6 +235,11 @@ const routes: Array<RouteRecordRaw> = [
             path: 'variables-fijas',
             name: 'AdministradorVariablesFijas',
             component: () => import('../modules/admin/AdminVariablesFijasView.vue')
+          },
+          {
+            path: 'indicadores/:id/antecedentes',
+            name: 'AdministradorAntecedentesIndicador',
+            component: () => import('../modules/admin/AntecedentesIndicadorView.vue')
           },
 
           // ----------------------------------

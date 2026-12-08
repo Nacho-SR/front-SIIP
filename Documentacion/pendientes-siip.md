@@ -1,5 +1,9 @@
 # Preguntas abiertas y decisiones bloqueantes — SIIP
 
+Actualización posterior del 08/12/2026: los cuatro pendientes solicitados ya tienen implementación y pruebas aisladas: acumulación por entrada/intervalo, consolidación por suma o duplicados con evidencia, antecedentes iniciales administrativos y gris/justificación. DEC-053–056 registran las respuestas del usuario. SQL 015 aplicado con autorización en SIIP local, datos anteriores conservados. Falta crear/configurar R2 privado y verificarlo en vivo antes de usar PDF reales; la activación por rectificación se bloquea mientras no se configure. Siguen pendientes las precisiones particulares de fichas, evaluación sin aportaciones, correcciones publicadas, cifras tardías y las demás contradicciones del cuestionario. Ver [guía y evidencia](operacion-completa-2026-12-08.md).
+
+Actualización técnica 08/12/2026: ya se integraron los cálculos configurables, referencias fijas vigentes, antecedentes de entradas validadas e historial contiguo para semáforos. Los bloqueos técnicos generales de esos tipos quedan sustituidos por comprobaciones concretas de compatibilidad; no resuelve los pendientes metodológicos del cliente. Persisten acumulación, consolidación, antecedentes iniciales administrativos, evaluación sin aportaciones y gris/PDF. Evidencia en [pruebas completas](ampliacion-pruebas-indicadores-2026-12-08.md).
+
 30/11/2026, configuración solicitada por el usuario: implementados selectores
 independientes de cálculo/semáforo, guardado preparado versionado y simulación de
 la misma regla. SQL 010 probado y aplicado con autorización el 30/11/2026 solo en

@@ -95,8 +95,8 @@ test('repositorio selecciona columnas documentales explícitas, filtra sin dupli
   assert.deepEqual(calls.map(c => c.params), [[null], ['7'], [attack]]);
   for (const { sql } of calls) {
     assert.match(sql, /\$1::bigint IS NULL OR EXISTS/);
-    assert.match(sql, /v.indicador_id = i.id AND v.dependencia_id = \$1/);
-    assert.match(sql, /JOIN dependencias d ON d.id = v.dependencia_id AND d.activo/);
+    assert.match(sql, /v.indicador_id = i.id AND \(v.dependencia_id = \$1 OR EXISTS/);
+    assert.match(sql, /JOIN dependencias d ON d.id = \$1 AND d.activo/);
     assert.match(sql, /COALESCE\(i.medio_verificacion, ''\) AS "fuente"/);
     assert.doesNotMatch(sql, /i\.\*|variables_texto|metodologia|INSERT|UPDATE|DELETE/);
     assert.equal(sql.includes(attack), false);

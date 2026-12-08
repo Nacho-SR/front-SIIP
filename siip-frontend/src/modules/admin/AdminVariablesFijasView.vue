@@ -85,7 +85,7 @@ onBeforeUnmount(() => { ++secuencia; });
         <p>Registra valores compartidos, como población municipal. El Administrador registra y autoriza cada versión.</p></div>
       <button class="btn-principal" type="button" :disabled="bloqueado" @click="nueva">Nueva variable fija</button>
     </header>
-    <p class="nota">La referencia aplicable se determina por el inicio del periodo, sin cambiar publicaciones anteriores. Este catálogo prepara sus valores; su recuperación automática en los cálculos todavía está pendiente y conserva bloqueada la activación correspondiente.</p>
+    <p class="nota">Los cálculos recuperan el valor vigente al inicio del periodo y conservan su versión con el primer envío. Actualizar este catálogo no cambia envíos ni publicaciones anteriores.</p>
     <p v-if="error" class="mensaje-error" role="alert">{{ error }}</p>
     <p v-if="mensaje" class="nota" role="status">{{ mensaje }}</p>
     <p v-if="cargando" role="status">Cargando configuración…</p>

@@ -100,8 +100,8 @@ test('repositorio filtra por dependencia también las variables y agrupa sin mez
   const result = await createBandejaRepository(pool, clock).find(dependencia.id);
   assert.deepEqual(calls.map(call => call.params), [[dependencia.id], [dependencia.id]]);
   assert.match(calls[0].sql, /WHERE id = \$1 AND activo/);
-  assert.match(calls[1].sql, /WHERE v.dependencia_id = \$1/);
-  assert.match(calls[1].sql, /JOIN dependencias d ON d.id = v.dependencia_id AND d.activo/);
+  assert.match(calls[1].sql, /WHERE \(v.dependencia_id = \$1 OR EXISTS/);
+  assert.match(calls[1].sql, /JOIN dependencias d ON d.id = \$1 AND d.activo/);
   assert.match(calls[1].sql, /a.desactivado_en IS NULL AND i.activo/);
   assert.doesNotMatch(calls.map(call => call.sql).join(' '), /INSERT|UPDATE|DELETE/);
   assert.equal(result.indicadores.length, 2);

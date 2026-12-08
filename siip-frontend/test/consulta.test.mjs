@@ -23,6 +23,12 @@ before(async () => {
   ({ useAuthStore } = await vite.ssrLoadModule('/src/store/auth.store.ts'));
   for (const route of router.getRoutes()) if (route.components) route.components.default = { render: () => null };
 });
+test('la presentación decimal conserva los 32 dígitos y las fracciones sin pasar por Number',async()=>{
+ const {formatearDecimal}=await vite.ssrLoadModule('/src/core/formatearDecimal.ts');
+ assert.equal(formatearDecimal('12345678901234567890.123456789012'),'12,345,678,901,234,567,890.123456789012');
+ assert.equal(formatearDecimal('-1000.0020'),'-1,000.0020');assert.equal(formatearDecimal('0'),'0');
+ assert.equal(formatearDecimal('NaN'),'—');assert.equal(formatearDecimal(null),'—');
+});
 after(async () => { await vite?.close(); });
 beforeEach(() => {
   setActivePinia(createPinia());
@@ -195,6 +201,12 @@ test('el índice usa pesos y umbrales acordados y excluye gris y falta de color'
     assert.equal(resultado.indice, indice);
     assert.equal(resultado.colorReferencia, color);
   }
+});
+
+test('el gris confirmado y justificado no se cuenta ni presenta como una publicación numérica',async()=>{
+ const f=fichasPrueba()[0];
+ const{state}=await vista(s=>{s.indicadoresCatalogo=[f];s.resultadosOficiales=[{indicadorId:f.id,indicadorClave:f.clave,periodoInicio:modelo.inicioPeriodoEsperado(f.frecuencia,'2026-09'),metodologiaVersion:1,valor:null,semaforo:'gris',tipo:'incumplimiento',versionPublicacion:null,motivo:'Existe justificación documental; se conserva el gris.'}];});
+ assert.equal(state.indicadores[0].semaforo,'gris');assert.equal(state.indicadores[0].periodoValidado,null);assert.equal(state.indicadores[0].versionPublicacion,null);assert.equal(state.totalPublicados,0);assert.equal(state.alertasGenerales.gris,1);assert.match(state.indicadores[0].mensaje,/justificación/);
 });
 
 test('Consulta lee solo su API, conserva fichas inactivas y nunca resultados del almacenamiento local', async () => {

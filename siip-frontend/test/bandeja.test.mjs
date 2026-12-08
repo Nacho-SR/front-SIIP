@@ -6,7 +6,7 @@ import { renderToString } from 'vue/server-renderer';
 import { createPinia, setActivePinia } from 'pinia';
 import { createServer } from 'vite';
 
-let vite, CaptureView, api, router, useAuthStore;
+let vite, CaptureView, FuentesAutomaticas, api, router, useAuthStore;
 before(async () => {
   vite = await createServer({ server: { middlewareMode: true, watch: null, hmr: false, ws: false }, appType: 'custom',
     plugins: [{ name: 'memory-history', transform(code, id) {
@@ -14,6 +14,7 @@ before(async () => {
     } }],
   });
   ({ default: CaptureView } = await vite.ssrLoadModule('/src/modules/capture/CaptureView.vue'));
+  ({ default: FuentesAutomaticas } = await vite.ssrLoadModule('/src/components/FuentesAutomaticas.vue'));
   ({ default: api } = await vite.ssrLoadModule('/src/core/api.ts'));
   ({ default: router } = await vite.ssrLoadModule('/src/router/index.ts'));
   ({ useAuthStore } = await vite.ssrLoadModule('/src/store/auth.store.ts'));
@@ -118,4 +119,17 @@ test('el historial pagina únicamente envíos propios y conserva motivos tras el
   api.defaults.adapter=async config=>{requests.push(config);return response(config,{...pagina([envio({id:config.params.cursor?'2':'1',puedeCorregir:false})]),siguienteCursor:config.params.cursor?null:'1'});};
   await state.cargarHistorial();await state.cargarHistorial(true);
   assert.deepEqual(state.historial.map(r=>r.id),['1','2']);assert.equal(requests[1].params.cursor,'1');assert.equal(state.cursor,null);
+});
+test('las fuentes automáticas muestran valores y fuentes en solo lectura sin inputs',async()=>{
+ const html=await renderToString(createSSRApp(FuentesAutomaticas,{conservadas:true,fuentes:{referencias:[{campo:'denominador',clave:'POBLACION',valor:'100000',unidadMedida:'personas',version:1,vigenteDesde:'2026-01-01',fuente:'Fuente QA <script>no ejecutar</script>'}],antecedentes:[],historial:[]}}));
+ assert.match(html,/100000 personas/);assert.match(html,/solo lectura/);assert.match(html,/conservados con el envío/);
+ assert.doesNotMatch(html,/<input|<textarea|<script>/);assert.match(html,/&lt;script&gt;/);
+});
+test('fuentes del periodo rechaza respuestas atrasadas al cambiar la sesión y no habilita editar referencias',async()=>{
+ const i={...indicador,primerPeriodo:'2026-11-01'};
+ const {state}=await render(s=>{s.bandeja={...data,indicadores:[i]};s.cargando=false;s.reportesComprobados=true;});
+ let resolve;api.defaults.adapter=config=>new Promise(done=>{resolve=value=>done(response(config,value));});
+ const pending=state.cargarFuentes(i);await setImmediate();
+ useAuthStore().user=null;state.limpiarFormulario();resolve({indicadorId:i.id,periodoInicio:i.periodoActual.inicio,referencias:[],antecedentes:[],historial:[],conservadas:false});await pending;
+ assert.deepEqual(Object.keys(state.fuentes),[]);
 });

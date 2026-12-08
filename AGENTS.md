@@ -1,5 +1,11 @@
 # Reglas de trabajo — SIIP Salamanca
 
+## Actualización operativa vigente — 08/12/2026
+
+- El usuario solicitó implementar acumulación, consolidación, antecedentes iniciales y gris/PDF, y confirmó DEC-053–056 en este chat. Leer `Documentacion/operacion-completa-2026-12-08.md`: modo por entrada, intervalo separado de captura y bloque explícito; acumulado progresivo, sin saltar ausencias; suma sin solapamiento o duplicados descontados por Revisión con explicación/PDF, conservando originales; antecedentes iniciales de variables/resultados con prioridad del valor real; justificación propia de hasta 20 MiB, recepción administrativa, historial, sin cifras tardías ni quitar gris. Consulta no recibe PDF.
+- SQL 015 probado en esquemas aislados eliminados y aplicado con autorización expresa únicamente en SIIP local localhost:5432/public. Conservadas las 12 cuentas, 123 fichas, 143 variables, 63 metodologías, 47 activaciones, 84 aportaciones, 65 publicaciones y auditorías 456/169. No se cargaron PDF ficticios en public. Los cierres automáticos usan la fecha normal de México y agregan únicamente metadatos de cumplimiento.
+- No hay bucket R2 todavía. Cuatro campos opcionales vacíos en `.env.example`; sin almacenamiento local de reemplazo. No crear recursos ni subir PDF reales sin configurar el bucket privado. La rectificación requiere R2 configurado antes de activarse. Pruebas con almacenamiento simulado solo en esquemas aislados. Los apartados históricos que dicen que estos cuatro módulos no existen quedan sustituidos por esta actualización; las demás decisiones del cliente y las autorizaciones de otras bases siguen pendientes.
+
 Este repositorio corresponde al **Sistema Integrado de Indicadores de Planeación (SIIP), Salamanca, Guanajuato**.
 
 ## Antes de actuar
@@ -17,7 +23,7 @@ Este repositorio corresponde al **Sistema Integrado de Indicadores de Planeació
 - DEC-037 (04/11/2026): Captura y Revisión requieren una dependencia activa. La pertenencia de Revisión no restringe su consulta global ni concede captura; Administrador no hereda sus acciones. Las altas desde UI/API solo las realiza Administrador. SQL 003 preparado, no aplicado automáticamente; no inventar dependencia para cuentas existentes.
 - La fórmula textual se conserva para la ficha técnica; la implementación del cálculo puede limitarse a los tipos reales soportados por los 63 indicadores.
 - DEC-030/031: cambios de regla no recalculan publicaciones; una captura en revisión conserva su regla y atrasos/reaperturas usan la del periodo. No usar la regla actual como sustituto de una versión histórica faltante. Precisar la vigencia de cambios a mitad de periodo.
-- DEC-032: envío por dependencia y validación conjunta; en reapertura solo se reenvía la aportación necesaria. La consolidación de una misma variable entre dependencias sigue sin aprobarse; renombrar entradas no resuelve solapamientos.
+- DEC-032: envío por dependencia y validación conjunta; en reapertura solo se reenvía la aportación necesaria. DEC-054 precisa la consolidación: método por variable antes de activar, suma sin solapamiento o duplicados descontados por Revisión con evidencia. Renombrar entradas no resuelve solapamientos.
 - DEC-033: periodos calendario naturales (mensual, trimestral, semestral y anual), captura desde alta con asignación, validación/publicación solo al cierre o después y zona America/Mexico_City. Alta trimestral el 10 de febrero: primer corte el 31 de marzo. No se añade bimestral. Cobertura de datos del primer periodo parcial y periodos previos siguen por definir.
 - DEC-040 y DEC-041 (06/11/2026): frontend compilado, API Node.js y PostgreSQL en el mismo Hostinger VPS **KVM 1**; archivos/evidencias/justificaciones PDF en **Cloudflare R2**. Sustituye la propuesta de Neon y la dirección Supabase Storage de DEC-034. El usuario escribió «mvk1»; el nombre comercial comprobado es KVM 1. Costos y fuentes vigentes en Documentacion/infraestructura-hostinger-r2.md. Selección confirmada, sin contratación/despliegue acreditados. No crear recursos, aplicar SQL ni desplegar por este acuerdo documental.
 - DEC-035: hay esqueleto modular y código de autenticación con SQL mínimo propuesto. Al 04/11/2026 el equipo tiene una BD vacía; DEC-036 añade script de administrador inicial y altas de Captura/Revisión/dependencias con auditoría. La conexión y aplicación explícita del SQL siguen pendientes; no se ejecuta SQL automáticamente. No afirmar pruebas de PostgreSQL real; no ejecutar el SQL ni migraciones sin nueva autorización.
@@ -37,6 +43,27 @@ Este repositorio corresponde al **Sistema Integrado de Indicadores de Planeació
 - SQL: pasa valores externos mediante parámetros de `pg` (`$1`, `$2`, etc.). Los identificadores dinámicos solo pueden proceder de constantes/listas cerradas del backend; nunca de claves, nombres o fragmentos enviados por HTTP. Mantener `test/sql-seguridad.test.mjs` sin conectarlo a una BD real.
 
 ## Lote ficticio de pruebas — 08/12/2026
+
+- Ampliación posterior solicitada y autorizada por el usuario: siete cálculos y
+  cuatro semáforos operativos, referencias vigentes al inicio, antecedentes de
+  entradas aprobadas e historia de resultados contigua, con fuentes conservadas
+  desde el primer envío hasta la publicación. Captura solo recibe entradas
+  periódicas usadas por la regla; no sustituye referencias ni antecedentes.
+  Permanecen bloqueados acumulación/consolidación, fuentes históricas sin entrada
+  periódica ni antecedente inicial soportado y evaluación sin aportaciones.
+  SQL 014 probado en esquemas aislados eliminados y aplicado con autorización
+  expresa solo en SIIP local localhost:5432/public, sin modificar datos previos.
+  Después se amplió el lote por API: 56 casos QA (46 activos, 10 bloqueados), seis
+  referencias/nueve versiones, 58 publicaciones nuevas y 69 aportaciones nuevas.
+  Totales: 123 fichas, 143 variables, 63 metodologías, 47 activaciones, 84 reportes,
+  65 publicaciones, 456 auditorías de configuración y 169 operativas. Las 67 fichas
+  ajenas al lote, sus variables/metodologías/activaciones y las 12 cuentas se
+  conservaron. El reloj simulado se limitó a procesos técnicos sin escucha; el
+  servidor normal conserva fecha/cierre y bloquea cifras/cortes futuros o tardíos.
+  Leer `Documentacion/ampliacion-pruebas-indicadores-2026-12-08.md`. No asumir otra
+  base autorizada, datos oficiales, migración a otros entornos o deploy.
+
+### Carga inicial (conservada como antecedente)
 
 - A petición del usuario se crearon por los endpoints existentes, únicamente en
   SIIP local localhost:5432/public, 28 fichas SIIP.99.F99.001–028, 51 variables,

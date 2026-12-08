@@ -37,10 +37,11 @@ test('publicación y previsualización reutilizan bandas configurables sin volve
   assert.equal(calcularConjunto(cfg,contexto,aportes('0','0')).semaforo,null);
 });
 test('fuentes históricas incompatibles y versiones ausentes no se convierten en aprobación',()=>{
-  const cfg={tipo:'configurable',calculo:{tipo:'variacion',factor:'100',actual:{origen:'periodica',variableId:'21'},anterior:{origen:'historica',variableId:'22',periodo:'periodo_anterior'}},
+  const cfg={tipo:'configurable',calculo:{tipo:'variacion',factor:'100',actual:{origen:'periodica',variableId:'21'},anterior:{origen:'historica',variableId:'21',periodo:'periodo_anterior'}},
     semaforo:{tipo:'bandas',sentido:'ascendente',amarillo:'0',verde:'10',incluyeAmarillo:true,incluyeVerde:true}};
-  assert.throws(()=>calcularConjunto(cfg,contexto,aportes()),{codigo:'METODOLOGIA_NO_OPERABLE'});
+  assert.throws(()=>calcularConjunto(cfg,contexto,aportes()),{codigo:'FUENTE_NO_DISPONIBLE'});
   assert.equal(revisionReporteSchema.safeParse({decision:'aprobar',version:1}).success,false);
   assert.equal(revisionReporteSchema.safeParse({decision:'observar',version:1,motivo:'Corregir'}).success,true);
   assert.equal(enviarReporteSchema.safeParse({indicadorId:'1',periodoInicio:'2026-02-30',valores:{21:'1'}}).success,false);
+  assert.equal(enviarReporteSchema.safeParse({indicadorId:'1',periodoInicio:'0000-01-01',valores:{21:'1'}}).success,false);
 });

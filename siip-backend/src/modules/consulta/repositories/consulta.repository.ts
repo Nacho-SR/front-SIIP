@@ -26,8 +26,8 @@ export function createConsultaRepository(pool: Pool): ConsultaRepository {
           JOIN agrupaciones_tematicas g ON g.id = f.agrupacion_id
           WHERE ($1::bigint IS NULL OR EXISTS (
             SELECT 1 FROM variables_indicador v
-            JOIN dependencias d ON d.id = v.dependencia_id AND d.activo
-            WHERE v.indicador_id = i.id AND v.dependencia_id = $1
+            JOIN dependencias d ON d.id = $1 AND d.activo
+            WHERE v.indicador_id = i.id AND (v.dependencia_id = $1 OR EXISTS(SELECT 1 FROM variables_dependencias vd WHERE vd.variable_id=v.id AND vd.dependencia_id=$1))
           ))
           ORDER BY g.codigo, f.codigo, i.codigo, i.id
         `, [dependenciaId]);

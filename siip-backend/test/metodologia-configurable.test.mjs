@@ -58,17 +58,18 @@ test('configuración estricta: sin expresiones, tipos desconocidos, campos sobra
     assert.equal(guardarMetodologiaSchema.safeParse({ ...input, regla: r }).success, false);
 });
 
-test('la preparación no activa historia, referencias, acumulaciones ni reglas sin integración operativa', () => {
+test('la preparación permite métodos integrados y conserva los bloqueos metodológicos pendientes', () => {
   const contexto = { unidadResultado: '%', sentido: 'Ascendente', acumulacion: 'No acumulable', variables: ['1', '2'].map(id => ({ id, tipoDato: 'entero', unidadMedida: 'reportes' })) };
   assert.deepEqual(pendientesMetodologia(regla(porcentaje), contexto), []);
-  for (const tipoVariable of ['fija', 'calculado', 'consolidada']) {
+  for (const tipoVariable of ['fija', 'calculado']) {
     const clasificado = { ...contexto, variables: contexto.variables.map(v => ({ ...v, tipoVariable })) };
     assert.match(pendientesMetodologia(regla(porcentaje), clasificado).join(' '), /captura periódica/);
-    assert.match(pendientesMetodologia({ tipo: 'porcentaje_parte_total' }, clasificado).join(' '), /captura periódica/);
+    assert.match(pendientesMetodologia({ tipo: 'porcentaje_parte_total', numeradorId: '1', denominadorId: '2' }, clasificado).join(' '), /captura periódica/);
   }
+  assert.match(pendientesMetodologia(regla(porcentaje),{...contexto,variables:contexto.variables.map(v=>({...v,tipoVariable:'consolidada'}))}).join(' '),/consolidación/);
   assert.deepEqual(pendientesMetodologia(regla(porcentaje), { ...contexto,
     variables: contexto.variables.map(v => ({ ...v, tipoVariable: 'actualizacion_periodica' })) }), []);
-  assert(pendientesMetodologia(regla({ ...porcentaje, denominador: { origen: 'referencia', clave: 'universo' } }), contexto).length);
+  assert.deepEqual(pendientesMetodologia(regla({ ...porcentaje, denominador: { origen: 'referencia', clave: 'universo' } }), contexto), []);
   assert(pendientesMetodologia(regla(porcentaje), { ...contexto, acumulacion: 'Acumulable' }).length);
-  assert(pendientesMetodologia(regla({ tipo: 'directo', variable: p('1') }), contexto).length);
+  assert.deepEqual(pendientesMetodologia(regla({ tipo: 'directo', variable: p('1') }), contexto), []);
 });

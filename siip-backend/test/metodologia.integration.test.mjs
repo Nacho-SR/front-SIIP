@@ -23,7 +23,7 @@ test('PostgreSQL: metodología inmutable, concurrencia, responsables, auditoría
     connection.searchParams.set('options', '-c search_path=' + schema);
     pool = createPool(connection.toString());
     assert.equal((await pool.query('SELECT current_schema() AS schema')).rows[0].schema, schema);
-    for (const file of ['001_auth_propuesta.sql', '002_auditoria_configuracion.sql', '005_alta_indicadores.sql', '006_variables_dependencias.sql', '007_metodologias_indicador.sql', '013_variables_fijas.sql'])
+    for (const file of ['001_auth_propuesta.sql', '002_auditoria_configuracion.sql', '005_alta_indicadores.sql', '006_variables_dependencias.sql', '007_metodologias_indicador.sql','008_activacion_indicadores.sql','010_metodologia_configurable.sql','011_reportes_operativos.sql','012_versiones_reportes.sql','013_variables_fijas.sql','014_fuentes_evaluacion.sql','015_operacion_completa.sql'])
       await pool.query(await readFile(new URL('../sql/' + file, import.meta.url), 'utf8'));
     const users = createUsersService(createUsersRepository(pool));
     const admin = await users.createInitialAdmin({ nombre: 'Admin sintético', correo: 'admin@example.test', password: 'Synthetic-integration-password-2026!' });
@@ -68,7 +68,6 @@ test('PostgreSQL: metodología inmutable, concurrencia, responsables, auditoría
     assert.equal((await indicators.find(ficha.id)).activo, false);
     await pool.end(); pool = createPool(connection.toString());
     assert.deepEqual(await createMetodologiaRepository(pool).find(ficha.id), third);
-    await pool.query(await readFile(new URL('../sql/010_metodologia_configurable.sql', import.meta.url), 'utf8'));
     const configurable = { tipo: 'configurable', calculo: { tipo: 'directo', variable: { origen: 'periodica', variableId: savedVars.variables[0].id } },
       semaforo: { tipo: 'bandas', sentido: 'ascendente', amarillo: '75', verde: '90', incluyeAmarillo: false, incluyeVerde: true } };
     const fourth = await createMetodologiaRepository(pool).save(ficha.id, { version: 3, versionVariables: renamed.version, regla: configurable }, admin.id);

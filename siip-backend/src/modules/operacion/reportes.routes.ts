@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyError } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import type { z } from 'zod';
 import { Decimal } from 'decimal.js';
+import { isDeepStrictEqual } from 'node:util';
 import { HttpError } from '../../shared/http-error.js';
 import { requireRoles } from '../auth/guards/auth.guard.js';
 import { leerMetodologias } from '../indicadores/repositories/metodologia.repository.js';
@@ -9,6 +10,11 @@ import { contextoMetodologiaSchema, type Metodologia } from '../indicadores/sche
 import { inicioPeriodoValido, type Frecuencia } from '../indicadores/services/periodos.service.js';
 import { calcularConjunto, plazoReporte } from './services/reportes-calculo.service.js';
 import { enviarReporteSchema, revisionReporteSchema, reporteParamsSchema, paginaReportesSchema, reportesPropiosSchema, resultadosQuerySchema } from './schemas/reportes.schema.js';
+import { idsPeriodicos } from '../indicadores/services/metodologia-configurable.service.js';
+import { comprobarFuentes, resolverFuentes, fuentesLectura } from './repositories/fuentes.repository.js';
+import { fuentesEvaluacionSchema, type FuentesEvaluacion } from './schemas/fuentes.schema.js';
+import {responsableVariable} from '../indicadores/services/variables.service.js';
+import {leerConciliaciones,conciliacionesVigentes} from './repositories/evidencias.repository.js';
 type DB = Pool | PoolClient;
 type Reporte = {
     id: string;
@@ -33,6 +39,8 @@ type Reporte = {
     frecuencia: Frecuencia;
     contexto: unknown;
     metodologiaVersion: number | null;
+    fuentes_calculo?: unknown;
+    evidencias?:Record<string,string>;
 };
 const columnas = `r.id::text, r.indicador_id::text, r.dependencia_id::text,
   to_char(r.periodo_inicio,'YYYY-MM-DD') AS periodo_inicio, r.metodologia_id::text, r.version,
@@ -40,7 +48,7 @@ const columnas = `r.id::text, r.indicador_id::text, r.dependencia_id::text,
   r.revisado_por::text, r.revisado_en, r.motivo_revision, r.actualizado_en,
   i.codigo AS "indicadorClave", i.nombre AS "indicadorNombre", i.activo,
   i.periodicidad AS frecuencia, d.nombre AS "dependenciaNombre", m.contexto,
-  m.version AS "metodologiaVersion"`;
+  m.version AS "metodologiaVersion", to_jsonb(r)->'fuentes_calculo' AS fuentes_calculo,to_jsonb(r)->'evidencias' AS evidencias`;
 const tablas = `FROM reportes_operativos r JOIN indicadores i ON i.id=r.indicador_id
   JOIN dependencias d ON d.id=r.dependencia_id LEFT JOIN metodologias_indicador m ON m.id=r.metodologia_id`;
 const duracion = (f: string) => `CASE ${f} WHEN 'Trimestral' THEN 3 WHEN 'Semestral' THEN 6 WHEN 'Anual' THEN 12 ELSE 1 END`;
@@ -79,21 +87,23 @@ function dto(r: Reporte, hoy: string) {
     const plazo = ctx ? plazoReporte(r.periodo_inicio, ctx, hoy) : null;
     return { id: r.id, indicadorId: r.indicador_id, indicadorClave: r.indicadorClave, indicadorNombre: r.indicadorNombre,
         dependenciaId: r.dependencia_id, dependenciaNombre: r.dependenciaNombre, periodoInicio: r.periodo_inicio,
-        valores: r.valores, observaciones: r.observaciones, estado: r.estado, version: r.version,
+        valores: r.valores, observaciones: r.observaciones, estado: r.estado, version: r.version,evidencias:r.evidencias??{},
         creadoEn: r.creado_en, actualizadoEn: r.actualizado_en, motivoRevision: r.motivo_revision,
         metodologiaId: r.metodologia_id, metodologiaVersion: r.metodologiaVersion, fechaServidor: hoy,
         periodoFin: plazo?.fin ?? null,
         puedeAprobar: !!plazo?.puedeValidar && r.activo && r.estado === 'enviado',
         puedeObservar: r.estado === 'enviado',
         puedeCorregir: !!plazo?.capturaAbierta && r.activo && r.estado === 'observado',
-        variables: ctx?.variables.filter(v => v.dependenciaId === r.dependencia_id).map(v => ({
-            id: v.id, codigo: v.codigo, descripcion: v.descripcion, unidadMedida: v.unidadMedida, tipoDato: v.tipoDato,
+        fuentes: ctx && r.fuentes_calculo ? fuentesLectura(fuentesEvaluacionSchema.parse(r.fuentes_calculo), ctx, r.dependencia_id) : null,
+        variables: ctx?.variables.filter(v => responsableVariable(v,r.dependencia_id) && Object.hasOwn(r.valores, v.id)).map(v => ({
+            id: v.id, codigo: v.codigo, descripcion: v.descripcion, unidadMedida: v.unidadMedida, tipoDato: v.tipoDato,consolidacion:v.consolidacion,
         })) ?? [] };
 }
 function snapshot(r: Reporte) {
     return { version: r.version, metodologiaId: r.metodologia_id, periodoInicio: r.periodo_inicio,
         valores: r.valores, observaciones: r.observaciones, estado: r.estado, creadoPor: r.creado_por, creadoEn: r.creado_en,
-        revisadoPor: r.revisado_por, revisadoEn: r.revisado_en, motivoRevision: r.motivo_revision, actualizadoEn: r.actualizado_en };
+        revisadoPor: r.revisado_por, revisadoEn: r.revisado_en, motivoRevision: r.motivo_revision, actualizadoEn: r.actualizado_en,
+        fuentesCalculo: r.fuentes_calculo ?? null,evidencias:r.evidencias??{} };
 }
 async function auditar(db: DB, actor: string, accion: string, antes: Reporte | null, despues: Reporte) {
     await db.query(`INSERT INTO auditoria_reportes (reporte_id,actor_id,accion,estado_anterior,estado_nuevo,detalle)
@@ -104,10 +114,30 @@ function comprobarVersion(r: Reporte, version: number) {
     if (r.version !== version)
         throw new HttpError(409, 'REPORTE_DESACTUALIZADO', 'El reporte cambió. Recarga y comprueba su versión antes de continuar.');
 }
-function calcular(m: Metodologia, rows: Reporte[]) {
+async function calcular(db:DB,m: Metodologia, rows: Reporte[]) {
     if (rows.some(r => r.metodologia_id !== m.id))
         throw new HttpError(409, 'CONTEXTO_INCONSISTENTE', 'Las aportaciones no conservan la misma metodología. Requiere conciliación técnica.');
-    return calcularConjunto(m.regla, m.contexto, rows.map(r => ({ dependenciaId: r.dependencia_id, valores: r.valores, estado: r.estado })));
+    const conciliaciones=m.contexto.variables.some(v=>v.consolidacion==='rectificacion')?await leerConciliaciones(db,rows[0]!.indicador_id,rows[0]!.periodo_inicio):[];
+    const vigentes=conciliacionesVigentes(conciliaciones,rows);
+    return {...calcularConjunto(m.regla, m.contexto, rows.map(r => ({ dependenciaId: r.dependencia_id, valores: r.valores, estado: r.estado })), fuentesConjunto(m, rows),vigentes),conciliaciones:vigentes,
+      variablesConsolidadas:m.contexto.variables.filter(v=>idsPeriodicos(m.regla).includes(v.id)&&v.consolidacion==='rectificacion').map(v=>({id:v.id,codigo:v.codigo,descripcion:v.descripcion,tipoDato:v.tipoDato,unidadMedida:v.unidadMedida,versionConciliacion:conciliaciones.find(c=>c.variableId===v.id)?.version??0,
+       aportes:v.dependencias?.map(d=>({dependenciaId:d.id,dependenciaNombre:d.nombre,valor:rows.find(r=>r.dependencia_id===d.id)?.valores[v.id]??null,documentoId:rows.find(r=>r.dependencia_id===d.id)?.evidencias?.[v.id]??null}))??[]}))};
+}
+function fuentesConjunto(m: Metodologia, rows: Reporte[]): FuentesEvaluacion {
+    const first = rows[0]!;
+    const fuentes = comprobarFuentes(first.fuentes_calculo, m.id, m.regla, m.contexto, first.periodo_inicio);
+    if (rows.some(r => !isDeepStrictEqual(fuentes, comprobarFuentes(r.fuentes_calculo, m.id, m.regla, m.contexto, r.periodo_inicio)))) {
+        throw new HttpError(409, 'FUENTES_INCONSISTENTES', 'Las aportaciones conservan fuentes automáticas diferentes.');
+    }
+    return fuentes;
+}
+async function metodologiaPeriodo(db: DB, id: string, periodo: string, rows: Reporte[]) {
+    const metodologiaId = rows.length ? rows[0]!.metodologia_id : (await db.query<{ metodologia_id: string }>(`
+      SELECT metodologia_id::text FROM activaciones_indicador
+      WHERE indicador_id=$1 AND primer_periodo <= $2::date AND desactivado_en IS NULL
+      ORDER BY primer_periodo DESC,id DESC LIMIT 1`, [id, periodo])).rows[0]?.metodologia_id ?? null;
+    if (rows.some(r => r.metodologia_id !== metodologiaId)) throw new HttpError(409, 'CONTEXTO_INCONSISTENTE', 'Las aportaciones conservan contextos diferentes.');
+    return metodologia(db, id, metodologiaId);
 }
 async function transaccion<T>(pool: Pool, work: (db: PoolClient) => Promise<T>): Promise<T> {
     const db = await pool.connect();
@@ -132,7 +162,7 @@ export async function reportesRoutes(app: FastifyInstance, options: {
     app.setErrorHandler<FastifyError>((error, request, reply) => {
         if (['42P01', '42703'].includes(error.code ?? '')) {
             return manejarError.call(app, new HttpError(503, 'OPERACION_NO_CONFIGURADA',
-                'Falta preparar el esquema operativo. Comprueba SQL 011 y 012 en la base del backend.'), request, reply);
+                'Falta preparar el esquema operativo. Comprueba SQL 011 y 012, y SQL 014 para fuentes automáticas, en la base del backend.'), request, reply);
         }
         return manejarError.call(app, error, request, reply);
     });
@@ -143,6 +173,21 @@ export async function reportesRoutes(app: FastifyInstance, options: {
         return options.pool;
     };
     app.addHook('onSend', async (_request, reply, payload) => { reply.header('Cache-Control', 'no-store'); return payload; });
+    app.get<{ Params: { indicadorId: string; periodoInicio: string } }>('/indicadores/:indicadorId/periodos/:periodoInicio/fuentes', {
+        onRequest: requireRoles('captura'), schema: { params: enviarReporteSchema.pick({ indicadorId: true, periodoInicio: true }) },
+    }, async request => {
+        const db = disponible(), { indicadorId, periodoInicio } = request.params;
+        const rows = await leerConjunto(db, indicadorId, periodoInicio);
+        const m = await metodologiaPeriodo(db, indicadorId, periodoInicio, rows);
+        if (!inicioPeriodoValido(periodoInicio, m.contexto.frecuencia)) throw new HttpError(422, 'PERIODO_INVALIDO', 'Selecciona un inicio de periodo natural.');
+        const dep = request.usuario!.dependencia_id;
+        if (!dep || !m.contexto.variables.some(v => idsPeriodicos(m.regla).includes(v.id) && responsableVariable(v,dep))) {
+            throw new HttpError(403, 'SIN_VARIABLES_ASIGNADAS', 'No tienes entradas periódicas asignadas para este indicador.');
+        }
+        if (periodoInicio > await fechaServidor(db)) throw new HttpError(409, 'PERIODO_FUTURO', 'Las fuentes de Captura se consultan desde el inicio del periodo.');
+        const fuentes = rows.length ? fuentesConjunto(m, rows) : await resolverFuentes(db, indicadorId, m.id, m.regla, m.contexto, periodoInicio);
+        return { indicadorId, periodoInicio, metodologiaId: m.id, conservadas: rows.length > 0, ...fuentesLectura(fuentes, m.contexto, dep) };
+    });
     app.post<{
         Body: z.infer<typeof enviarReporteSchema>;
     }>('/reportes', {
@@ -159,27 +204,14 @@ export async function reportesRoutes(app: FastifyInstance, options: {
                 throw new HttpError(409, 'INDICADOR_INACTIVO', 'El indicador no está activo.');
             const rows = await leerConjunto(db, datos.indicadorId, datos.periodoInicio);
             const existente = rows.find(r => r.dependencia_id === dep);
-            let metodologiaId: string | null;
-            if (rows.length) {
-                metodologiaId = rows[0]!.metodologia_id;
-                if (rows.some(r => r.metodologia_id !== metodologiaId))
-                    throw new HttpError(409, 'CONTEXTO_INCONSISTENTE', 'Las aportaciones conservan contextos diferentes.');
-            }
-            else {
-                metodologiaId = (await db.query<{
-                    metodologia_id: string;
-                }>(`SELECT metodologia_id::text FROM activaciones_indicador
-          WHERE indicador_id=$1 AND primer_periodo <= $2::date AND desactivado_en IS NULL
-          ORDER BY primer_periodo DESC,id DESC LIMIT 1`, [datos.indicadorId, datos.periodoInicio])).rows[0]?.metodologia_id ?? null;
-            }
-            const m = await metodologia(db, datos.indicadorId, metodologiaId);
+            const m = await metodologiaPeriodo(db, datos.indicadorId, datos.periodoInicio, rows);
             calcularConjunto(m.regla, m.contexto, []);
             if (!inicioPeriodoValido(datos.periodoInicio, m.contexto.frecuencia))
                 throw new HttpError(422, 'PERIODO_INVALIDO', 'Selecciona un inicio de periodo natural válido.');
             const hoy = await fechaServidor(db), plazo = plazoReporte(datos.periodoInicio, m.contexto, hoy);
             if (!plazo.capturaAbierta)
                 throw new HttpError(409, 'CAPTURA_FUERA_DE_PLAZO', 'La captura está fuera del periodo permitido. Las correcciones posteriores al cierre siguen pendientes de autorización y plazo.');
-            const propias = m.contexto.variables.filter(v => v.dependenciaId === dep);
+            const propias = m.contexto.variables.filter(v => responsableVariable(v,dep) && idsPeriodicos(m.regla).includes(v.id));
             if (!propias.length)
                 throw new HttpError(403, 'SIN_VARIABLES_ASIGNADAS', 'No tienes variables asignadas en este contexto.');
             if (Object.keys(datos.valores).length !== propias.length || propias.some(v => datos.valores[v.id] === undefined)) {
@@ -188,6 +220,15 @@ export async function reportesRoutes(app: FastifyInstance, options: {
             for (const v of propias) {
                 if (v.tipoDato === 'entero' && !new Decimal(datos.valores[v.id]!).isInteger())
                     throw new HttpError(422, 'TIPO_INVALIDO', 'Una variable requiere un entero.');
+                if(v.consolidacion==='rectificacion'&&new Decimal(datos.valores[v.id]!).lt(0))throw new HttpError(422,'APORTE_NEGATIVO','Los aportes con rectificación de duplicados deben ser no negativos.');
+            }
+            const conEvidencia=propias.filter(v=>v.consolidacion==='rectificacion');
+            if(Object.keys(datos.evidencias).length!==conEvidencia.length)throw new HttpError(422,'EVIDENCIAS_INCOMPLETAS','Adjunta exactamente un PDF para cada variable con rectificación de solapamiento.');
+            for(const v of conEvidencia){const doc=(await db.query('SELECT id FROM documentos_operacion WHERE id=$1 AND indicador_id=$2 AND metodologia_id=$3 AND periodo_inicio=$4::date AND variable_id=$5 AND dependencia_id=$6 AND tipo=\'aporte\'',[datos.evidencias[v.id]??null,datos.indicadorId,m.id,datos.periodoInicio,v.id,dep])).rows[0];if(!doc)throw new HttpError(422,'EVIDENCIA_AJENA','Selecciona el PDF de tu dependencia para esta variable y periodo.');}
+            const fuentes = rows.length ? fuentesConjunto(m, rows) : await resolverFuentes(db, datos.indicadorId, m.id, m.regla, m.contexto, datos.periodoInicio);
+            if(!rows.length&&fuentes.acumulaciones?.some(a=>a.periodos.some(p=>p.valor===null))){
+              const inicio=(await db.query<{inicio:string}>("SELECT to_char(min(primer_periodo),'YYYY-MM-DD') AS inicio FROM activaciones_indicador WHERE indicador_id=$1",[datos.indicadorId])).rows[0]!.inicio;
+              if(fuentes.acumulaciones.some(a=>a.periodos.some(p=>p.valor===null&&p.periodoInicio<inicio)))throw new HttpError(409,'ANTECEDENTES_INICIALES_FALTANTES','Registra los antecedentes iniciales documentados de los periodos anteriores a la activación antes del primer envío acumulable.');
             }
             if ((await db.query('SELECT id FROM resultados_indicadores WHERE indicador_id=$1 AND periodo_inicio=$2::date', [datos.indicadorId, datos.periodoInicio])).rows.length)
                 throw new HttpError(409, 'PERIODO_PUBLICADO', 'El periodo ya tiene un resultado oficial.');
@@ -197,7 +238,7 @@ export async function reportesRoutes(app: FastifyInstance, options: {
                 if (existente.estado !== 'observado')
                     throw new HttpError(409, 'REPORTE_NO_EDITABLE', 'Solo se puede corregir una aportación observada dentro de plazo.');
                 await db.query(`UPDATE reportes_operativos SET valores=$2::jsonb,observaciones=$3,estado='enviado',
-          version=version+1,revisado_por=NULL,revisado_en=NULL,motivo_revision=NULL,actualizado_en=now() WHERE id=$1`, [existente.id, JSON.stringify(datos.valores), datos.observaciones]);
+          version=version+1,revisado_por=NULL,revisado_en=NULL,motivo_revision=NULL,actualizado_en=now(),evidencias=$4::jsonb WHERE id=$1`, [existente.id, JSON.stringify(datos.valores), datos.observaciones,JSON.stringify(datos.evidencias)]);
                 reporteId = existente.id;
             }
             else {
@@ -206,8 +247,8 @@ export async function reportesRoutes(app: FastifyInstance, options: {
                 reporteId = (await db.query<{
                     id: string;
                 }>(`INSERT INTO reportes_operativos
-          (indicador_id,dependencia_id,periodo_inicio,valores,observaciones,creado_por,metodologia_id)
-          VALUES ($1,$2,$3::date,$4::jsonb,$5,$6,$7) RETURNING id::text`, [datos.indicadorId, dep, datos.periodoInicio, JSON.stringify(datos.valores), datos.observaciones, actor.id, m.id])).rows[0]!.id;
+          (indicador_id,dependencia_id,periodo_inicio,valores,observaciones,creado_por,metodologia_id,fuentes_calculo,evidencias)
+          VALUES ($1,$2,$3::date,$4::jsonb,$5,$6,$7,$8::jsonb,$9::jsonb) RETURNING id::text`, [datos.indicadorId, dep, datos.periodoInicio, JSON.stringify(datos.valores), datos.observaciones, actor.id, m.id, JSON.stringify(fuentes),JSON.stringify(datos.evidencias)])).rows[0]!.id;
             }
             await auditar(db, actor.id, existente ? 'reenviar' : 'enviar', existente ?? null, await leerReporte(db, reporteId));
             return reporteId;
@@ -262,14 +303,15 @@ export async function reportesRoutes(app: FastifyInstance, options: {
         const hoy = await fechaServidor(pool);
         let resultado;
         try {
-            resultado = calcular(m, rows);
+            resultado = await calcular(pool,m, rows);
         }
         catch (e) {
             if (!(e instanceof HttpError) || ![409, 422].includes(e.statusCode))
                 throw e;
             resultado = { estado: 'no_disponible', oficial: false, valor: null, semaforo: null, motivo: e.message, variablesFaltantes: [] };
         }
-        return { ...resultado, periodoInicio: r.periodo_inicio, versionMetodologia: m.version,
+        return { ...resultado, periodoInicio: r.periodo_inicio, versionMetodologia: m.version,unidadResultado:m.contexto.unidadResultado,
+            fuentes: fuentesLectura(fuentesConjunto(m, rows), m.contexto),
             aportaciones: rows.map(row => dto(row, hoy)),
             versionesConjunto: Object.fromEntries(rows.map(row => [row.id, row.version])) };
     });
@@ -305,7 +347,7 @@ export async function reportesRoutes(app: FastifyInstance, options: {
             if (Object.keys(datos.versionesConjunto).length !== rows.length || rows.some(row => datos.versionesConjunto[row.id] !== row.version)) {
                 throw new HttpError(409, 'CONJUNTO_DESACTUALIZADO', 'Las aportaciones cambiaron. Comprueba de nuevo el conjunto antes de validar.');
             }
-            const resultado = calcular(m, rows);
+            const resultado = await calcular(db,m, rows);
             if (resultado.estado !== 'calculado')
                 throw new HttpError(409, 'CONJUNTO_INCOMPLETO', resultado.motivo!);
             if (rows.some(row => row.estado !== 'enviado'))
@@ -317,8 +359,8 @@ export async function reportesRoutes(app: FastifyInstance, options: {
                 await auditar(db, actor, 'aprobar', row, await leerReporte(db, row.id));
             }
             await db.query(`INSERT INTO resultados_indicadores
-        (indicador_id,periodo_inicio,metodologia_id,version_metodologia,valor,semaforo,motivo)
-        VALUES ($1,$2::date,$3,$4,$5,$6,$7)`, [r.indicador_id, r.periodo_inicio, m.id, m.version, resultado.valor, resultado.semaforo, resultado.motivo]);
+        (indicador_id,periodo_inicio,metodologia_id,version_metodologia,valor,semaforo,motivo,fuentes_calculo)
+        VALUES ($1,$2::date,$3,$4,$5,$6,$7,$8::jsonb)`, [r.indicador_id, r.periodo_inicio, m.id, m.version, resultado.valor, resultado.semaforo, resultado.motivo, JSON.stringify({...fuentesConjunto(m, rows),...('valoresPeriodo' in resultado?{valoresPeriodo:resultado.valoresPeriodo}:{}),...('valoresEvaluados' in resultado?{valoresEvaluados:resultado.valoresEvaluados}:{}),...(resultado.conciliaciones.length?{conciliaciones:resultado.conciliaciones.map(({id,version,variableId,duplicados,valor,documentoId})=>({id,version,variableId,duplicados,valor,documentoId}))}:{})})]);
             return { id: r.id, estado: 'aprobado', resultadoPublicado: true, mensaje: 'Conjunto validado y resultado oficial publicado.' };
         });
     });
@@ -351,9 +393,19 @@ export async function reportesRoutes(app: FastifyInstance, options: {
       JOIN metodologias_indicador m ON m.id=r.metodologia_id
       WHERE r.periodo_inicio = (date_trunc('year',$1::date) +
         make_interval(months => (extract(month from $1::date)::int/(${meses})-1)*(${meses})))::date
-      AND ($2::bigint IS NULL OR EXISTS (SELECT 1 FROM variables_indicador v JOIN dependencias d ON d.id=v.dependencia_id
-        WHERE v.indicador_id=r.indicador_id AND v.dependencia_id=$2::bigint AND d.activo))
+      AND ($2::bigint IS NULL OR EXISTS (SELECT 1 FROM variables_indicador v JOIN dependencias d ON d.id=$2::bigint
+        WHERE v.indicador_id=r.indicador_id AND d.activo AND (v.dependencia_id=$2::bigint OR EXISTS(SELECT 1 FROM variables_dependencias vd WHERE vd.variable_id=v.id AND vd.dependencia_id=$2::bigint))))
       ORDER BY r.indicador_id,r.periodo_inicio DESC,r.id DESC`, [corte + '-01', dep])).rows;
-        return { corte, resultados: rows };
+        const incumplidos=(await pool.query(`SELECT c.indicador_id::text AS "indicadorId",i.codigo AS "indicadorClave",i.nombre AS "indicadorNombre",
+          to_char(c.periodo_inicio,'YYYY-MM-DD') AS "periodoInicio",m.version AS "metodologiaVersion",
+          NULL::text AS valor,'gris'::text AS semaforo,NULL::text AS "versionPublicacion",'incumplimiento'::text AS tipo,
+          c.creado_en AS "calculadoEn",m.contexto->>'unidadResultado' AS "unidadResultado",
+          EXISTS(SELECT 1 FROM recepciones_justificacion j JOIN documentos_justificacion d ON d.recepcion_id=j.id WHERE j.cierre_id=c.id) AS justificada
+          FROM cierres_periodo c JOIN indicadores i ON i.id=c.indicador_id JOIN metodologias_indicador m ON m.id=c.metodologia_id
+          WHERE c.estado='incumplido' AND c.periodo_inicio=(date_trunc('year',$1::date)+
+            make_interval(months=>(extract(month from $1::date)::int/(${meses})-1)*(${meses})))::date
+          AND NOT EXISTS(SELECT 1 FROM resultados_indicadores r WHERE r.indicador_id=c.indicador_id AND r.periodo_inicio=c.periodo_inicio)
+          AND ($2::bigint IS NULL OR EXISTS(SELECT 1 FROM jsonb_array_elements(c.obligaciones) o WHERE (o->'dependenciaIds') ? $2::text))`,[corte+'-01',dep])).rows;
+        return { corte, resultados: [...rows,...incumplidos.map(r=>({...r,motivo:r.justificada?'Captura incompleta al cierre. Existe justificación documental; se conserva el gris.':'Captura incompleta al cierre. Sin justificación documental registrada.'}))] };
     });
 }

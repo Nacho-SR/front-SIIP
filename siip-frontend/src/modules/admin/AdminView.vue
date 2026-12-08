@@ -31,6 +31,7 @@ const secciones: SeccionAdmin[] = [
     nombre: 'Variables fijas',
     ruta: '/administrador/variables-fijas'
   },
+  {nombre:'Cierres y justificaciones',ruta:'/administrador/cierres'},
   {
     nombre: 'Agrupaciones Temáticas',
     ruta: '/administrador/agrupaciones'

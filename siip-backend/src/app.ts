@@ -26,6 +26,12 @@ import type {
 import { HttpError } from './shared/http-error.js';
 import { referenciasRoutes } from './modules/administracion/referencias.routes.js';
 import type { ReferenciasRepository } from './modules/administracion/repositories/referencias.repository.js';
+import { antecedentesRoutes } from './modules/administracion/antecedentes.routes.js';
+import type { AntecedentesRepository } from './modules/administracion/repositories/antecedentes.repository.js';
+import { cierresRoutes } from './modules/operacion/cierres.routes.js';
+import type { CierresRepository } from './modules/operacion/repositories/cierres.repository.js';
+import {evidenciasRoutes} from './modules/operacion/evidencias.routes.js';
+import type {EvidenciasRepository} from './modules/operacion/repositories/evidencias.repository.js';
 
 // ============================================
 // USUARIOS Y DEPENDENCIAS
@@ -114,6 +120,10 @@ import {
 
 type AppDependencies = AuthDependencies & {
   referencias?: ReferenciasRepository;
+  antecedentes?: AntecedentesRepository;
+  cierres?: CierresRepository;
+  evidencias?:EvidenciasRepository;
+  documentStorageAvailable?: boolean;
   users?: UsersRepository;
   indicators?: IndicatorsRepository;
   classifications?: ClassificationsRepository;
@@ -296,6 +306,7 @@ export async function buildApp(
         repository: auth?.variables
       });
       await api.register(referenciasRoutes, { prefix: '/administracion', repository: auth?.referencias });
+      await api.register(antecedentesRoutes, { prefix: '/administracion', repository: auth?.antecedentes });
 
       // ----------------------------------------
       // METODOLOGÍAS
@@ -329,6 +340,8 @@ export async function buildApp(
         prefix: '/operacion',
         pool: auth?.reportesPool
       });
+      await api.register(cierresRoutes,{prefix:'/operacion',repository:auth?.cierres,storageAvailable:auth?.documentStorageAvailable});
+      await api.register(evidenciasRoutes,{prefix:'/operacion',repository:auth?.evidencias,storageAvailable:auth?.documentStorageAvailable});
 
     },
     {

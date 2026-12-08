@@ -1,11 +1,13 @@
 import { z } from 'zod';
 import { idSchema } from '../../auth/schemas/auth.schema.js';
 import { entradaDecimalSchema } from '../../evaluacion/services/calculo.service.js';
+import { fechaCalendario } from '../../indicadores/services/periodos.service.js';
 export const versionReporteSchema = z.number().int().nonnegative().max(2147483646);
 export const enviarReporteSchema = z.strictObject({
-    indicadorId: idSchema, periodoInicio: z.iso.date(), version: versionReporteSchema.default(0),
+    indicadorId: idSchema, periodoInicio: fechaCalendario, version: versionReporteSchema.default(0),
     valores: z.record(idSchema, entradaDecimalSchema).refine(v => Object.keys(v).length > 0 && Object.keys(v).length <= 50),
     observaciones: z.string().max(2000).default(''),
+    evidencias:z.record(idSchema,idSchema).refine(v=>Object.keys(v).length<=50).default({}),
 });
 export const revisionReporteSchema = z.strictObject({
     version: versionReporteSchema, decision: z.enum(['aprobar', 'observar']), motivo: z.string().trim().max(2000).default(''),

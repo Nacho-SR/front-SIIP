@@ -1,5 +1,19 @@
 # Operación
 
+## Cuatro pendientes integrados — 08/12/2026
+
+Acumulación con intervalo/bloque y modo por entrada; consolidación entre dependencias por suma o rectificación de duplicados con evidencia de Revisión; antecedentes iniciales autorizados de variables/resultados; cierres idempotentes y justificación PDF privada versionada que conserva el gris. SQL 015 probado y aplicado con autorización solo en SIIP local/public, sin cambiar cifras ni configuraciones previas. R2 no tiene bucket todavía; la carga real queda deshabilitada, sin respaldo local alternativo. [Guía, reglas, permisos, preparación de R2 y evidencia](../../../../Documentacion/operacion-completa-2026-12-08.md). Este corte sustituye esos bloqueos técnicos en los apartados históricos siguientes.
+
+Rutas nuevas: `/administracion/indicadores/:id/antecedentes`; `/operacion/cierres`, `/cierres/:id/recepcion`, `/recepciones/:id/documentos`, `/documentos/:id`; `/operacion/indicadores/:indicadorId/periodos/:periodoInicio/variables/:variableId/evidencias` y `/conciliacion`; `/operacion/evidencias/:id/archivo`. Los prefijos completos son `/api/v1`; todos requieren sesión, escrituras exigen Origin/CSRF, y cada ruta restringe roles/objetos. Consulta solo recibe existencia de justificación en la proyección de gris de `/operacion/resultados`.
+
+## Ampliación operativa — 08/12/2026
+
+Siete cálculos y cuatro semáforos conectados a aportaciones y publicación conjunta. SQL 014 conserva las fuentes automáticas en cada envío y resultado; SQL 013 aporta las referencias. Resolver referencias vigentes al inicio y antecedentes aprobados/historia contigua antes del primer envío, conservarlos para las demás aportaciones/reenvíos y no recalcular publicaciones. GET `/api/v1/operacion/indicadores/:indicadorId/periodos/:periodoInicio/fuentes` permite a Captura consultar fuentes en solo lectura de periodos ya iniciados y con asignación propia; las entradas históricas ajenas se reservan para Revisión. La previsualización de Revisión incluye las fuentes completas. Solo se piden las entradas periódicas que utiliza el cálculo. Sin historia: causa explícita o vía de meta si aplica; no gris inferido. Fuentes históricas antiguas faltantes no se rellenan con valores actuales.
+
+SQL 014 probado en esquemas aislados eliminados y aplicado con autorización solo en SIIP local/public; no tocó datos existentes. El lote posterior, cargado por API, sí añadió datos ficticios auditados. La integración no incluye acumulación, consolidación, antecedentes iniciales administrativos ni evaluación sin aportaciones. Detalle y escenarios: `Documentacion/ampliacion-pruebas-indicadores-2026-12-08.md`.
+
+Los apartados fechados siguientes conservan el corte anterior de compatibilidad.
+
 ## Corrección de compatibilidad de tona-front — 04/12/2026
 
 SQL 011 y 012 probados y aplicados con autorización expresa el 04/12/2026 solo

@@ -5,25 +5,44 @@ import { simulacionConfigurableSchema } from '../schemas/metodologia.schema.js';
 import { operandosCalculo, type SemaforoConfigurable } from '../schemas/regla-configurable.schema.js';
 import type { z } from 'zod';
 import type { ContextoMetodologia, ReglaMetodologia } from '../schemas/metodologia.schema.js';
+import {configuracionAcumulacion} from './acumulacion.service.js';
+import {responsablesVariable} from './variables.service.js';
 const D = Decimal.clone({ precision: 100, rounding: Decimal.ROUND_HALF_UP });
 
 export function pendientesMetodologia(regla: ReglaMetodologia, contexto: ContextoMetodologia): string[] {
   const pendientes: string[] = [];
-  if (contexto.variables.some(v => v.tipoVariable && v.tipoVariable !== 'actualizacion_periodica')) {
-    pendientes.push('La clasificación contiene variables fijas, calculadas o consolidadas. No pueden solicitarse como captura periódica; falta integrar su origen automático.');
+  const periodicas = idsPeriodicos(regla);
+  if(new Set(contexto.variables.filter(v=>periodicas.includes(v.id)).flatMap(responsablesVariable)).size>50)pendientes.push('La validación conjunta admite hasta 50 dependencias por indicador. Reduce las asignaciones antes de activar.');
+  if (!periodicas.length) pendientes.push('Se requiere al menos una entrada periódica; la evaluación sin aportaciones todavía no está integrada.');
+  if (contexto.variables.some(v => periodicas.includes(v.id) && v.tipoVariable && !['actualizacion_periodica','consolidada'].includes(v.tipoVariable))) {
+    pendientes.push('Una fuente de captura periódica está clasificada como fija o calculada. Corrige su origen; no puede solicitarse como captura periódica.');
+  }
+  try{configuracionAcumulacion(regla,contexto);}catch(e){if(e instanceof HttpError)pendientes.push(e.message);else throw e;}
+  if(contexto.acumulacion!=='No acumulable'&&contexto.variables.some(v=>periodicas.includes(v.id)&&!v.modoAcumulacion))pendientes.push('Elige Dato del periodo o Total ya acumulado para cada entrada periódica utilizada.');
+  for(const v of contexto.variables.filter(v=>periodicas.includes(v.id)&&v.tipoVariable==='consolidada')){
+   if(!v.consolidacion||responsablesVariable(v).length<2||v.dependenciaId)pendientes.push(`Define las dependencias y el método de consolidación de ${v.codigo}.`);
   }
   if (regla.tipo !== 'configurable') return pendientes;
   const fuentes = Object.values(operandosCalculo(regla.calculo));
-  if (fuentes.some(f => f.origen !== 'periodica')) pendientes.push('Falta integrar la recuperación automática de antecedentes o referencias; no se solicitarán como captura manual.');
-  if (regla.semaforo.tipo === 'tendencia_meta' || regla.semaforo.tipo === 'comparacion_anterior') pendientes.push('Falta integrar el historial validado y contiguo para este semáforo. Las secuencias mixtas siguen pendientes de conciliación.');
-  if (regla.calculo.tipo !== 'porcentaje_parte_total' || regla.semaforo.tipo !== 'bandas'
-    || regla.semaforo.sentido !== 'ascendente' || new D(regla.semaforo.amarillo).lt(0) || new D(regla.semaforo.verde).gt(100)
-    || contexto.unidadResultado !== '%' || contexto.sentido !== 'Ascendente' || contexto.acumulacion !== 'No acumulable'
-    || contexto.variables.length !== 2 || !contexto.variables.every(v => v.tipoDato === 'entero')
-    || contexto.variables[0]?.unidadMedida.trim().toLowerCase() !== contexto.variables[1]?.unidadMedida.trim().toLowerCase()) {
-    pendientes.push('La configuración está preparada. Su activación requiere integrar y validar los rangos, unidades y operación de este tipo de cálculo/semáforo.');
+  if (fuentes.some(f => f.origen !== 'referencia' && !contexto.variables.some(v => v.id === f.variableId))) pendientes.push('Hay fuentes que no pertenecen al indicador.');
+  if (fuentes.some(f => f.origen === 'historica' && contexto.variables.some(v => v.id === f.variableId && v.tipoVariable && !['actualizacion_periodica','consolidada'].includes(v.tipoVariable)))) {
+    pendientes.push('El antecedente debe proceder de una entrada periódica o consolidada validada.');
+  }
+  if (fuentes.some(f => f.origen === 'historica' && !periodicas.includes(f.variableId))) {
+    pendientes.push('Incluye también esa variable como entrada periódica actual para construir su historia después del antecedente inicial; no se solicitará un valor anterior manual.');
+  }
+  if (regla.calculo.tipo === 'porcentaje_parte_total') {
+    const entradas = fuentes.filter(f => f.origen !== 'referencia').map(f => contexto.variables.find(v => v.id === f.variableId));
+    if (contexto.unidadResultado !== '%' || entradas.some(v => !v || v.tipoDato !== 'entero')
+      || new Set(entradas.map(v => v?.unidadMedida.trim().toLowerCase())).size > 1) {
+      pendientes.push('Parte/total requiere resultado en %, conteos enteros y entradas de la misma unidad.');
+    }
   }
   return pendientes;
+}
+export function idsPeriodicos(regla: ReglaMetodologia): string[] {
+  return regla.tipo === 'porcentaje_parte_total' ? [regla.numeradorId, regla.denominadorId]
+    : [...new Set(Object.values(operandosCalculo(regla.calculo)).filter(f => f.origen === 'periodica').map(f => f.variableId))];
 }
 
 function porBandas(valor: Decimal, s: { amarillo: string; verde: string; incluyeAmarillo: boolean; incluyeVerde: boolean }, descendente = false) {

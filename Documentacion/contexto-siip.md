@@ -1,5 +1,9 @@
 # Contexto de trabajo — SIIP Salamanca
 
+Actualización posterior del 08/12/2026: implementados los cuatro pendientes solicitados, con decisiones DEC-053–056 confirmadas por el usuario: acumulación por entrada/intervalo, consolidación por suma o rectificación documentada de duplicados, antecedentes iniciales administrativos y cierre gris con justificación PDF. SQL 015 probado en esquemas aislados eliminados y aplicado con autorización expresa solo en SIIP local localhost:5432/public. Se conservaron cuentas, fichas, cifras, metodologías y publicaciones. R2 privado preparado sin bucket ni archivos ficticios en public. Guía y límites en [operación completa](operacion-completa-2026-12-08.md); sustituye esos bloqueos técnicos generales en los cortes anteriores, sin resolver las demás decisiones del cliente.
+
+Actualización técnica 08/12/2026: siete cálculos y cuatro semáforos conectados a Captura/Revisión/publicación, con referencias y antecedentes automáticos conservados por periodo (SQL 014 autorizado y aplicado solo en SIIP local). Lote de 56 casos ficticios, 46 activos y 10 bloqueados; 67 fichas previas intactas. Los pendientes del cliente, acumulación, consolidación y antecedentes iniciales documentados siguen abiertos. Ver [ampliación y evidencia](ampliacion-pruebas-indicadores-2026-12-08.md). Sustituye los bloqueos técnicos antiguos que se describen como antecedentes más abajo.
+
 Avance técnico 30/11/2026: [configuración de cálculo y semáforo](configuracion-calculo-semaforo.md)
 con selectores independientes, versiones preparadas y prueba conjunta. Amplía el
 selector aritmético anterior; conserva activos y versiones antiguas. SQL 010

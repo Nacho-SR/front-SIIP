@@ -27,7 +27,7 @@ test('PostgreSQL: carga repetible 130–133, asignación auditada, concurrencia,
     connection.searchParams.set('options', '-c search_path=' + schema);
     pool = createPool(connection.toString());
     assert.equal((await pool.query('SELECT current_schema() AS schema')).rows[0].schema, schema);
-    for (const file of ['001_auth_propuesta.sql', '002_auditoria_configuracion.sql', '005_alta_indicadores.sql', '006_variables_dependencias.sql', '007_metodologias_indicador.sql', '013_variables_fijas.sql']) {
+    for (const file of ['001_auth_propuesta.sql', '002_auditoria_configuracion.sql', '005_alta_indicadores.sql', '006_variables_dependencias.sql', '007_metodologias_indicador.sql','008_activacion_indicadores.sql','010_metodologia_configurable.sql','011_reportes_operativos.sql','012_versiones_reportes.sql','013_variables_fijas.sql','014_fuentes_evaluacion.sql','015_operacion_completa.sql']) {
       await pool.query(await readFile(new URL('../sql/' + file, import.meta.url), 'utf8'));
     }
     const users = createUsersRepository(pool), service = createUsersService(users);

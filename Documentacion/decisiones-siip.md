@@ -1,5 +1,16 @@
 # Registro operativo de decisiones SIIP (copia para Codex)
 
+## Precisiones confirmadas por el usuario — 08/12/2026
+
+| ID | Estado y fuente | Decisión |
+|---|---|---|
+| DEC-053 | Confirmada en las respuestas de este chat; precisa acumulación | Cada entrada elige Dato del periodo o Total ya acumulado. El indicador elige intervalo independiente de captura: cada 2 meses, trimestre, semestre o X años, e inicio explícito del primer bloque natural. Publicar el avance acumulado al cerrar cada captura. Exigir antecedentes documentados para los datos previos que deban sumarse; no saltar ausencias ni asumir cero. |
+| DEC-054 | Confirmada en las respuestas de este chat; precisa DEC-032/043 | Definir por variable la consolidación antes de activar: Sumar partes sin solapamiento o Rectificar solapamiento con evidencia. En rectificación, cada dependencia aporta PDF; Revisión introduce duplicados y el sistema obtiene suma menos duplicados, con explicación y PDF de conciliación de hasta 20 MiB. Valores no negativos y total entre el mayor aporte y la suma. Conservar originales, archivos y versiones; validar conjuntamente después. Administrador no valida cifras. |
+| DEC-055 | Confirmada en las respuestas de este chat; precisa DEC-039 | Administrador abre/cierra la recepción de justificación; Captura adjunta un PDF propio por versión, hasta 20 MiB. Revisión/Administrador pueden leer y Captura leer lo propio. Consulta solo ve existencia de justificación. Conservar versiones anteriores, gris y bloqueo de cifras tardías. R2 privado preparado; bucket todavía pendiente. No ratifica ZIP/120 MB, documentos globales para Consulta ni eliminación de historia. |
+| DEC-056 | Confirmada en las respuestas de este chat; precisa DEC-050 | Antecedentes iniciales administrativos de variables y de resultados, con periodo, valor, unidad, fuente y autorización de Administrador. Priorizar los valores reales validados; usar iniciales solo si falta ese antecedente, conservando la versión utilizada. Sin publicaciones históricas ficticias ni sustitución de envíos/publicaciones existentes. |
+
+Alcance técnico, migración autorizada y uso: [operación completa](operacion-completa-2026-12-08.md). Los pendientes restantes del cuestionario y las fichas individuales conservan su estado; estas decisiones no constituyen una ratificación general. Los apartados siguientes conservan el corte documental anterior.
+
 **Actualizado al 24/11/2026 con conciliación de respuestas.** Basado en `SIIP_Registro_de_Decisiones_v0_2.docx` y los acuerdos posteriores del equipo. Los acuerdos anteriores conservan su historia; DEC-038 sustituye el alcance de roles de DEC-005 y DEC-039 el permiso de captura tardía de DEC-009/017. DEC-040 fija Hostinger VPS KVM 1 para frontend/API/PostgreSQL y DEC-041 sustituye Supabase Storage por Cloudflare R2. DEC-026 queda sustituida por DEC-027; DEC-028 registra PostgreSQL como motor propuesto, sin aprobación del esquema. La aprobación formal del cliente puede seguir pendiente. Las propuestas PROP-BD y PROP-TEC NO se convierten en decisiones aprobadas por documentarlas. Si existe discrepancia futura entre acuerdos confirmados, solicitar conciliación antes de cambiar su interpretación.
 
 ## Cuestionario recibido y cambios pendientes de validación

@@ -4,12 +4,16 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import axios from 'axios';
 import api from '../../core/api';
 import { useAuthStore } from '../../store/auth.store';
+import FuentesAutomaticas from '../../components/FuentesAutomaticas.vue';
+import EvidenciasVariable from '../../components/EvidenciasVariable.vue';
+import type { FuentesLectura } from '../../core/fuentes.types';
 interface VariableAsignada {
     id: string;
     codigo: string;
     descripcion: string;
     unidadMedida: string;
     tipoDato: 'entero' | 'decimal';
+    consolidacion?:'suma'|'rectificacion';modoAcumulacion?:'dato_periodo'|'total_acumulado';
 }
 interface IndicadorAsignado {
     id: string;
@@ -37,6 +41,7 @@ interface BandejaCaptura {
     indicadores: IndicadorAsignado[];
 }
 interface MiReporte {
+    evidencias?:Record<string,string>;
     id: string;
     indicadorId: string;
     indicadorClave: string;
@@ -50,6 +55,7 @@ interface MiReporte {
     motivoRevision: string | null;
     puedeCorregir: boolean;
     variables: VariableAsignada[];
+    fuentes?: FuentesLectura | null;
 }
 interface Pagina {
     fechaServidor: string;
@@ -66,7 +72,9 @@ const auth = useAuthStore(), bandeja = ref<BandejaCaptura | null>(null), cargand
 const busqueda = ref(''), agrupacion = ref(''), reportesComprobados = ref(false);
 const misReportes = ref<MiReporte[]>([]), historial = ref<MiReporte[]>([]), cursor = ref<string | null>(null), cargandoHistorial = ref(false), errorHistorial = ref('');
 const valores = reactive<Record<string, string>>({}), observaciones = reactive<Record<string, string>>({});
+const evidencias=reactive<Record<string,string>>({});
 const versiones = reactive<Record<string, number>>({}), estados = reactive<Record<string, EstadoEnvio>>({});
+const fuentes = reactive<Record<string, { datos: FuentesLectura | null; conservadas: boolean; cargando: boolean; error: string }>>({});
 const identidad = computed(() => [auth.user?.id, auth.user?.rol, auth.user?.dependencia_id].join(':'));
 const agrupaciones = computed(() => [...new Set(bandeja.value?.indicadores.map(i => i.agrupacion) ?? [])]);
 const indicadores = computed(() => {
@@ -89,7 +97,7 @@ function puedeCapturar(i: IndicadorAsignado) {
         && (!r || (r.estado === 'observado' && r.puedeCorregir && versiones[claveFormulario(i.id)] === r.version));
 }
 function detalleError(e: unknown) { return axios.isAxiosError(e) && typeof e.response?.data?.detail === 'string' ? e.response.data.detail : 'No se pudo completar la solicitud.'; }
-function limpiarFormulario() { generacion++; for (const map of [valores, observaciones, versiones, estados])
+function limpiarFormulario() { generacion++; for (const map of [valores, observaciones, versiones, estados, fuentes,evidencias])
     for (const k of Object.keys(map))
         delete map[k]; }
 function recuperarReporte(id: string) {
@@ -100,6 +108,22 @@ function recuperarReporte(id: string) {
         valores[claveValor(id, variable)] = valor;
     observaciones[claveFormulario(id)] = r.observaciones;
     versiones[claveFormulario(id)] = r.version;
+}
+async function cargarFuentes(i: IndicadorAsignado) {
+    const sesion = identidad.value, versionFormulario = generacion, key = claveFormulario(i.id);
+    if (!auth.isCapturista || !reportesComprobados.value || fuentes[key]?.cargando) return;
+    fuentes[key] = { datos: null, conservadas: false, cargando: true, error: '' };
+    try {
+        const { data } = await api.get<FuentesLectura & { indicadorId: string; periodoInicio: string; conservadas: boolean }>(
+            `/operacion/indicadores/${encodeURIComponent(i.id)}/periodos/${encodeURIComponent(i.periodoActual.inicio)}/fuentes`);
+        if (sesion !== identidad.value || versionFormulario !== generacion || key !== claveFormulario(i.id)) return;
+        if (data.indicadorId !== i.id || data.periodoInicio !== i.periodoActual.inicio || !Array.isArray(data.referencias)
+            || !Array.isArray(data.antecedentes) || !Array.isArray(data.historial)) throw new Error('Fuentes de otro periodo o respuesta incompleta');
+        fuentes[key] = { datos: data, conservadas: data.conservadas, cargando: false, error: '' };
+    } catch (e) {
+        if (sesion === identidad.value && versionFormulario === generacion && key === claveFormulario(i.id))
+            fuentes[key] = { datos: null, conservadas: false, cargando: false, error: axios.isAxiosError(e) ? e.response?.data?.detail || 'No se pudieron consultar las fuentes.' : 'No se pudieron comprobar las fuentes del periodo.' };
+    }
 }
 async function cargarBandeja() {
     const actual = ++solicitud, sesion = identidad.value;
@@ -202,7 +226,7 @@ async function enviarReporte(i: IndicadorAsignado) {
         const { data } = await api.post<MiReporte & {
             mensaje: string;
         }>('/operacion/reportes', { indicadorId: i.id, periodoInicio: i.periodoActual.inicio,
-            version: versiones[key] ?? 0, valores: datos, observaciones: observaciones[key] ?? '' });
+            version: versiones[key] ?? 0, valores: datos, observaciones: observaciones[key] ?? '',evidencias:Object.fromEntries(i.variables.filter(v=>v.consolidacion==='rectificacion').map(v=>[v.id,evidencias[claveValor(i.id,v.id)]??''])) });
         if (sesion !== identidad.value || versionFormulario !== generacion || key !== claveFormulario(i.id))
             return;
         if (data.indicadorId !== i.id || data.dependenciaId !== auth.user?.dependencia_id || data.periodoInicio !== i.periodoActual.inicio)
@@ -451,7 +475,7 @@ onUnmounted(() => { ++solicitud; ++solicitudHistorial; controlador?.abort(); lim
                 </div>
 
                 <label class="value-field">
-                  Valor del período
+                  {{ variable.modoAcumulacion==='total_acumulado'?'Total ya acumulado en el bloque':'Valor del período' }}
                   <input
                     v-model="valores[claveValor(indicador.id, variable.id)]"
                     type="text"
@@ -462,6 +486,7 @@ onUnmounted(() => { ++solicitud; ++solicitudHistorial; controlador?.abort(); lim
                     required
                   />
                 </label>
+                <EvidenciasVariable v-if="variable.consolidacion==='rectificacion'" :key="claveValor(indicador.id,variable.id)" :indicador-id="indicador.id" :periodo-inicio="indicador.periodoActual.inicio" :variable-id="variable.id" :seleccion-inicial="reporteActual(indicador.id)?.evidencias?.[variable.id]" :disabled="estado(indicador.id).enviando||estado(indicador.id).enviado" @seleccionar="evidencias[claveValor(indicador.id,variable.id)]=$event" />
               </div>
 
               <label class="observations-field">
@@ -504,6 +529,13 @@ onUnmounted(() => { ++solicitud; ++solicitudHistorial; controlador?.abort(); lim
               Los valores no se consideran aprobados hasta
               que Seguimiento resuelva el reporte.
             </p>
+            <button type="button" class="btn-secundario" :disabled="!reportesComprobados || !indicador.activo || !indicador.primerPeriodo || indicador.periodoActual.inicio < indicador.primerPeriodo || fuentes[claveFormulario(indicador.id)]?.cargando" @click="cargarFuentes(indicador)">
+              {{ fuentes[claveFormulario(indicador.id)]?.cargando ? 'Consultando fuentes…' : 'Consultar fuentes automáticas' }}
+            </button>
+            <p v-if="fuentes[claveFormulario(indicador.id)]?.error" role="alert">{{ fuentes[claveFormulario(indicador.id)]?.error }}</p>
+            <FuentesAutomaticas v-if="reporteActual(indicador.id)?.fuentes || fuentes[claveFormulario(indicador.id)]?.datos"
+              :fuentes="(reporteActual(indicador.id)?.fuentes || fuentes[claveFormulario(indicador.id)]?.datos)!"
+              :conservadas="!!reporteActual(indicador.id)?.fuentes || fuentes[claveFormulario(indicador.id)]?.conservadas" />
           </article>
         </div>
       </template>
@@ -709,6 +741,7 @@ button:disabled {
   border-bottom: 1px solid #eeeae4;
 }
 
+.variable-row > .evidencia {grid-column:1/-1;}
 .variable-info p {
   margin: 8px 0;
   line-height: 1.5;

@@ -8,6 +8,7 @@ import {
 import type { ColorSemaforo } from '../data/consulta';
 import type { FichaConsulta } from '../data/consulta.types';
 import { useDialogFocus } from '../../../core/useDialogFocus';
+import { formatearDecimal } from '../../../core/formatearDecimal';
 
 type Semaforo = ColorSemaforo;
 
@@ -22,6 +23,7 @@ const props = defineProps<{
   periodoValidado?: string | null;
   periodoEsperado?: string | null;
   valorValidado?: number | null;
+  valorExacto?: string | null;
   mensajeEstado?: string;
   versionPublicacion?: string | null;
   versionRegla?: string | null;
@@ -523,7 +525,7 @@ watch(
                 </p>
                 <p>{{ mensajeEstado }}</p>
                 <p>Periodo de referencia: {{ periodoEsperado ?? 'Sin periodo definido' }}</p>
-                <p>Valor: {{ valorValidado == null ? '—' : `${valorValidado.toLocaleString('es-MX')} ${indicador.unidad}` }}</p>
+                <p>Valor: {{ valorExacto == null && valorValidado == null ? '—' : `${formatearDecimal(valorExacto ?? valorValidado)} ${indicador.unidad}` }}</p>
                 <p>Publicación: {{ versionPublicacion ?? 'Sin versión publicada' }} · Regla: {{ versionRegla ?? 'Sin versión publicada' }}</p>
 
                 <small>

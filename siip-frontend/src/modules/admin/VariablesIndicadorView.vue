@@ -59,6 +59,10 @@ interface Variable {
   dependenciaId: string | null;
   dependenciaNombre?: string | null;
   dependenciaActiva?: boolean | null;
+  dependencias?:{id:string;nombre:string;activo:boolean}[];
+  dependenciaIds?:string[];
+  consolidacion?:'suma'|'rectificacion'|null;
+  modoAcumulacion?:'dato_periodo'|'total_acumulado'|null;
 }
 
 interface Configuration {
@@ -145,13 +149,13 @@ const puedeEditar = computed(() =>
 
 const totalAsignadas = computed(() =>
   variables.value.filter(
-    variable => variable.dependenciaId !== null
+    variable => variable.tipoVariable==='consolidada'?!!variable.dependenciaIds?.length:variable.dependenciaId !== null
   ).length
 );
 
 const totalSinAsignar = computed(() =>
   variables.value.filter(
-    variable => variable.dependenciaId === null
+    variable => variable.tipoVariable==='consolidada'?!variable.dependenciaIds?.length:variable.dependenciaId === null
   ).length
 );
 
@@ -170,7 +174,9 @@ function entradas() {
     unidadMedida: variable.unidadMedida.trim(),
     tipoDato: variable.tipoDato,
     tipoVariable: variable.tipoVariable,
-    dependenciaId: variable.dependenciaId
+    dependenciaId: variable.tipoVariable==='consolidada'?null:variable.dependenciaId,
+    ...(variable.tipoVariable==='consolidada'?{dependencias:variable.dependenciaIds??[],consolidacion:variable.consolidacion??null}:{consolidacion:null,dependencias:[]}),
+    modoAcumulacion:variable.modoAcumulacion??null
   }));
 }
 
@@ -300,7 +306,7 @@ const puedeAgregarPropuestas = computed(() =>
 function aplicar(data: Configuration) {
   variables.value = data.variables.map(variable => ({
     ...variable,
-    tipoVariable: variable.tipoVariable ?? null
+    tipoVariable: variable.tipoVariable ?? null,dependenciaIds:variable.dependencias?.map(d=>d.id)??[]
   }));
 
   version.value = data.version;
@@ -376,7 +382,7 @@ function agregar() {
     unidadMedida: '',
     tipoDato: 'entero',
     tipoVariable: null,
-    dependenciaId: null
+    dependenciaId: null,dependenciaIds:[],consolidacion:null,modoAcumulacion:null
   });
 
   mensaje.value = '';
@@ -414,7 +420,7 @@ function agregarPropuestas() {
       unidadMedida: propuesta.unidadMedida.trim(),
       tipoDato: propuesta.tipoDato,
       tipoVariable: propuesta.tipoVariable,
-      dependenciaId: null
+      dependenciaId: null,dependenciaIds:[],consolidacion:null,modoAcumulacion:null
     });
 
     propuesta.seleccionada = false;
@@ -619,7 +625,7 @@ onMounted(() => {
     </p>
 
     <template v-if="indicador && cargaCompleta">
-      <p class="nota">El tipo de variable clasifica su origen. Fija, Calculada y Consolidada son preparación y bloquean la activación mientras falte su integración; no se pedirán como captura periódica. Los valores y fuentes de las referencias se administran en <router-link :to="{ name: 'AdministradorVariablesFijas' }">Variables fijas</router-link>.</p>
+      <p class="nota">Solo las entradas utilizadas como captura periódica requieren responsable. Fija, Calculada y Consolidada no se solicitarán como captura manual. Configura las referencias compartidas en <router-link :to="{ name: 'AdministradorVariablesFijas' }">Variables fijas</router-link> y selecciona su clave como origen en Cálculo y semáforo. La consolidación sigue pendiente.</p>
 
       <!-- ===================================
            REFERENCIA DOCUMENTAL
@@ -1066,7 +1072,12 @@ onMounted(() => {
 
                 <!-- DEPENDENCIA RESPONSABLE -->
 
-                <label>
+                <template v-if="variable.tipoVariable==='consolidada'">
+                  <label>Método de consolidación<select v-model="variable.consolidacion" :disabled="!puedeEditar" required><option :value="null">Selecciona un método</option><option value="suma">Sumar partes sin solapamiento</option><option value="rectificacion">Rectificar solapamiento con evidencia</option></select></label>
+                  <fieldset class="responsables-multiples" :disabled="!puedeEditar"><legend>Dependencias aportantes · al menos dos</legend><label v-for="d in dependencias" :key="d.id"><input v-model="variable.dependenciaIds" type="checkbox" :value="d.id" /> {{ d.clave }} — {{ d.nombre }}</label></fieldset>
+                  <p v-if="variable.consolidacion==='rectificacion'">Cada dependencia adjunta el PDF de su aporte. Revisión introduce duplicados y respalda la conciliación con explicación y PDF. Los valores originales se conservan.</p>
+                </template>
+                <label v-else>
                   Dependencia responsable
 
                   <select
@@ -1106,6 +1117,8 @@ onMounted(() => {
                     </option>
                   </select>
                 </label>
+
+                <label v-if="indicador?.campos.condicionAcumulacion!=='No acumulable'">Modo de acumulación de la entrada<select v-model="variable.modoAcumulacion" :disabled="!puedeEditar"><option :value="null">Sin configurar</option><option value="dato_periodo">Dato del periodo · sumar periodos</option><option value="total_acumulado">Total ya acumulado · usar último total</option></select><small>El intervalo y su bloque inicial se eligen en Cálculo y semáforo. Solo se exige para entradas de captura utilizadas.</small></label>
 
               </div>
 
@@ -1198,6 +1211,9 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.responsables-multiples{grid-column:1/-1;min-width:0;border:1px solid var(--siip-line);border-radius:var(--siip-radius-control);padding:16px}
+.responsables-multiples label{display:flex;align-items:center;gap:10px;padding:6px 0}
+.responsables-multiples input[type=checkbox]{width:18px;height:18px;flex:0 0 18px;margin:0}
 /* ============================================
    ESTRUCTURA GENERAL
 ============================================ */

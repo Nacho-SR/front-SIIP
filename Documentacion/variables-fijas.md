@@ -38,14 +38,13 @@ dependencias.
 
 ## Límite operativo explícito
 
-Este avance configura y almacena las referencias. **Todavía no las recupera para
-un cálculo operativo**. Los métodos con orígenes fijos/históricos y las entradas
-clasificadas como fijas, calculadas o consolidadas conservan el bloqueo de
-activación y envío. No se convierten en campos editables de Captura.
-
-La integración posterior deberá elegir el valor vigente al **inicio del periodo**,
-conservar ID/versión/valor/fuente usados y no recalcular publicaciones. Un cambio
-durante un periodo se aplicará al siguiente periodo completo según la frecuencia.
+La ampliación posterior solicitada el mismo día integra las referencias y los
+antecedentes en los siete cálculos operativos. Se elige la referencia vigente al
+**inicio del periodo** y se conserva ID/versión/valor/fuente desde el primer envío
+del conjunto hasta su publicación mediante SQL 014. No se recalculan publicaciones.
+Un cambio durante un periodo se aplica al siguiente periodo completo según su
+frecuencia. Captura consulta estos datos en solo lectura; el origen automático no
+se convierte en un campo manual. Ver [prueba completa y límites vigentes](ampliacion-pruebas-indicadores-2026-12-08.md).
 El catálogo permite documentar una primera vigencia histórica; esto no crea
 capturas ni publicaciones históricas. Las siguientes versiones se añaden en orden
 de vigencia y no sobrescriben fechas previas.

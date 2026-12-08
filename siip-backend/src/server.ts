@@ -4,6 +4,10 @@ import { config } from 'dotenv';
 import { buildApp } from './app.js';
 import { envSchema } from './env.js';
 import { createReferenciasRepository } from './modules/administracion/repositories/referencias.repository.js';
+import { createAntecedentesRepository } from './modules/administracion/repositories/antecedentes.repository.js';
+import { createCierresRepository } from './modules/operacion/repositories/cierres.repository.js';
+import { createR2Storage } from './modules/operacion/services/documentos.service.js';
+import {createEvidenciasRepository} from './modules/operacion/repositories/evidencias.repository.js';
 
 import { createPool } from './database/pool.js';
 
@@ -108,6 +112,7 @@ if (!result.success) {
 }
 
 const env = result.data;
+const documentStorage=createR2Storage(env);
 
 // ============================================
 // CONEXIÓN A POSTGRESQL
@@ -116,6 +121,7 @@ const env = result.data;
 const pool = env.DATABASE_URL
   ? createPool(env.DATABASE_URL)
   : undefined;
+const cierres=pool?createCierresRepository(pool,documentStorage):undefined;
 
 // ============================================
 // CONFIGURACIÓN DE RECUPERACIÓN
@@ -200,6 +206,10 @@ const app = await buildApp(
         variables:
           createVariablesRepository(pool),
         referencias: createReferenciasRepository(pool),
+        antecedentes: createAntecedentesRepository(pool),
+        cierres,
+        evidencias:createEvidenciasRepository(pool,documentStorage),
+        documentStorageAvailable:!!documentStorage,
 
         // ------------------------------------
         // METODOLOGÍAS
@@ -213,7 +223,7 @@ const app = await buildApp(
         // ------------------------------------
 
         activaciones:
-          createActivacionRepository(pool),
+          createActivacionRepository(pool,undefined,!!documentStorage),
         bandeja: createBandejaRepository(pool),
         consulta: createConsultaRepository(pool),
 
@@ -254,6 +264,13 @@ app.log.info(
 // ============================================
 
 if (pool) {
+  let pendiente:Promise<unknown>|undefined;
+  const actualizarCierres=()=>{
+    if(!pendiente)pendiente=cierres!.actualizar().then(r=>{if(r.pendientes.length)app.log.warn({pendientes:r.pendientes},'Hay activaciones que requieren conciliación antes de cerrar.');}).catch(err=>app.log.error({err},'No se pudieron comprobar los cierres de periodo.')).finally(()=>{pendiente=undefined;});
+  };
+  const intervalo=setInterval(actualizarCierres,60_000);
+  intervalo.unref();
+  app.addHook('onReady',async()=>{actualizarCierres();});
   pool.on('error', (error) => {
     app.log.error(
       { err: error },
@@ -262,6 +279,9 @@ if (pool) {
   });
 
   app.addHook('onClose', async () => {
+    clearInterval(intervalo);
+    await pendiente;
+    documentStorage?.close?.();
     await pool.end();
   });
 }

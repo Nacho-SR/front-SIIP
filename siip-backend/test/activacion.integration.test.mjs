@@ -21,7 +21,7 @@ test('PostgreSQL: activación, bloqueos, rollback, concurrencia, desactivación 
     const connection = new URL(process.env.TEST_DATABASE_URL); connection.searchParams.set('options', '-c search_path=' + schema);
     pool = createPool(connection.toString());
     assert.equal((await pool.query('SELECT current_schema() AS schema')).rows[0].schema, schema);
-    for (const file of ['001_auth_propuesta.sql','002_auditoria_configuracion.sql','005_alta_indicadores.sql','006_variables_dependencias.sql','007_metodologias_indicador.sql','008_activacion_indicadores.sql','013_variables_fijas.sql'])
+    for (const file of ['001_auth_propuesta.sql','002_auditoria_configuracion.sql','005_alta_indicadores.sql','006_variables_dependencias.sql','007_metodologias_indicador.sql','008_activacion_indicadores.sql','010_metodologia_configurable.sql','011_reportes_operativos.sql','012_versiones_reportes.sql','013_variables_fijas.sql','014_fuentes_evaluacion.sql','015_operacion_completa.sql'])
       await pool.query(await readFile(new URL('../sql/' + file, import.meta.url), 'utf8'));
     const users = createUsersService(createUsersRepository(pool));
     const admin = await users.createInitialAdmin({ nombre: 'Admin sintético', correo: 'admin@example.test', password: 'Synthetic-integration-password-2026!' });
@@ -68,11 +68,10 @@ test('PostgreSQL: activación, bloqueos, rollback, concurrencia, desactivación 
     assert.equal(saved.historial[1].primerPeriodo, '2026-12-01'); assert.equal(saved.historial[0].primerPeriodo, '2027-01-01');
     assert.equal(saved.historial.filter(a => !a.desactivadoEn).length, 1);
     await indicators.changeStatus(ficha.id, false, admin.id);
-    await pool.query(await readFile(new URL('../sql/010_metodologia_configurable.sql', import.meta.url), 'utf8'));
     const calculo = { tipo: 'porcentaje_parte_total', numerador: { origen: 'periodica', variableId: v2.variables[0].id }, denominador: { origen: 'periodica', variableId: v2.variables[1].id } };
     const semaforo = { tipo: 'bandas', sentido: 'ascendente', amarillo: '75', verde: '90', incluyeAmarillo: false, incluyeVerde: true };
     const pendiente = await methods.save(ficha.id, { version: 2, versionVariables: v2.version,
-      regla: { tipo: 'configurable', calculo: { tipo: 'variacion', actual: calculo.numerador,
+      regla: { tipo: 'configurable', calculo: { tipo: 'variacion', actual: {origen:'historica',variableId:v2.variables[1].id,periodo:'periodo_anterior'},
         anterior: { origen: 'historica', variableId: v2.variables[0].id, periodo: 'periodo_anterior' }, factor: '100' }, semaforo } }, admin.id);
     assert.equal((await repo.find(ficha.id)).puedeActivar, false);
     await assert.rejects(repo.activate(ficha.id, { metodologiaId: pendiente.metodologias[0].id, primerPeriodo: '2027-02-01' }, admin.id), { codigo: 'ACTIVACION_INCOMPLETA' });
