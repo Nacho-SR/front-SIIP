@@ -80,7 +80,7 @@ test('PostgreSQL aislado: cierre, roles, envíos versionados, validación conjun
     for(const who of [2,3,4])assert.equal((await call(who,'POST','/reportes',{indicadorId:f.id,periodoInicio:inicio,valores:{[n]:'1'}})).statusCode,403);
     const conjunta=(await preview()).json();assert.equal(conjunta.estado,'calculado');assert.equal(conjunta.aportaciones.length,2);
     const approve=(id,version,versionesConjunto)=>call(2,'POST','/seguimiento/reportes/'+id+'/revision',{decision:'aprobar',version,versionesConjunto});
-    assert.equal((await approve(a.json().id,1,conjunta.versionesConjunto)).statusCode,409);
+    assert.equal((await approve(a.json().id,0,conjunta.versionesConjunto)).statusCode,409);
     const observed=await call(2,'POST','/seguimiento/reportes/'+a.json().id+'/revision',{decision:'observar',version:1,motivo:'Corregir N'});
     assert.equal(observed.statusCode,200,observed.body);
     assert.equal((await send(0,inicio,{[n]:'75'},1)).statusCode,409);
@@ -133,6 +133,10 @@ test('PostgreSQL aislado: cierre, roles, envíos versionados, validación conjun
     const page1=(await call(0,'GET','/reportes?periodo=anteriores')).json();assert.equal(page1.reportes.length,50);assert(page1.siguienteCursor);
     const page2=(await call(0,'GET','/reportes?periodo=anteriores&cursor='+page1.siguienteCursor)).json();
     assert.equal(new Set([...page1.reportes,...page2.reportes].map(r=>r.id)).size,62);assert.equal(page2.siguienteCursor,null);
+    const actualCompleto=(await preview()).json();
+    const aprobacionActual=await approve(a.json().id,resent.json().version,actualCompleto.versionesConjunto);
+    assert.equal(aprobacionActual.statusCode,200,aprobacionActual.body);
+    assert.equal(aprobacionActual.json().resultadoPublicado,true);
     for(const [frecuencia,corte,esperado] of [['Trimestral','2026-02','2025-10-01'],['Trimestral','2026-04','2026-01-01'],
       ['Semestral','2026-05','2025-07-01'],['Semestral','2026-06','2026-01-01'],['Anual','2026-11','2025-01-01']]){
       await pool.query("UPDATE metodologias_indicador SET contexto=jsonb_set(contexto,'{frecuencia}',to_jsonb($2::text)) WHERE id=$1",[m.id,frecuencia]);

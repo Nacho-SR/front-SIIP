@@ -133,6 +133,7 @@ type AppDependencies = AuthDependencies & {
   bandeja?: BandejaRepository;
   consulta?: ConsultaRepository;
   reportesPool?: Pool;
+  demoFecha?: string;
 };
 
 // ============================================
@@ -158,6 +159,13 @@ export async function buildApp(
   // VALIDACIONES ZOD
   // ==========================================
 
+  if (auth?.demoFecha) {
+    if (env.NODE_ENV !== 'development') throw new Error('La demostración solo se permite en development.');
+    app.addHook('preHandler', async request => {
+      if (request.usuario && !/^qa\.siip\.(?:a|b|c|sin|revision|consulta)\.20261208@example\.test$/.test(request.usuario.correo))
+        throw new HttpError(403, 'SOLO_CUENTAS_DEMO', 'Usa las cuentas ficticias QA8DIC26 en este arranque de demostración.');
+    });
+  }
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
@@ -338,7 +346,7 @@ export async function buildApp(
 
       await api.register(reportesRoutes, {
         prefix: '/operacion',
-        pool: auth?.reportesPool
+        pool: auth?.reportesPool, demoFecha: auth?.demoFecha
       });
       await api.register(cierresRoutes,{prefix:'/operacion',repository:auth?.cierres,storageAvailable:auth?.documentStorageAvailable});
       await api.register(evidenciasRoutes,{prefix:'/operacion',repository:auth?.evidencias,storageAvailable:auth?.documentStorageAvailable});

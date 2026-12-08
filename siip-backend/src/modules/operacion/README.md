@@ -42,7 +42,7 @@ y la publicación reutilizan el mismo cálculo y la misma metodología.
 - Activación: siguiente periodo natural completo, DEC-045; nunca el actual.
 - Captura y corrección de observados: desde el inicio hasta el último día
   incluido, fecha de PostgreSQL en America/Mexico_City. No captura futura/tardía.
-- Validación/publicación: después del último día incluido. Se permite observar
+- Validación/publicación: desde el inicio del periodo, al completar todas las aportaciones (DEC-057). Se permite observar
   un envío después del cierre, conservando cifras y motivo; su corrección queda
   bloqueada. El usuario confirmó este bloqueo el 04/12/2026 hasta definir
   autorización y plazo; no equivale a resolver las propuestas del cuestionario.

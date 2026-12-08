@@ -9,13 +9,15 @@ const contexto = {versionVariables:1,frecuencia:'Mensual',unidadResultado:'%',se
 const regla = {tipo:'porcentaje_parte_total',numeradorId:'21',denominadorId:'22',amarilloDesde:75,verdeDesde:90};
 const aportes = (n='75',d='100')=>[{dependenciaId:'7',valores:{21:n},estado:'enviado'},{dependenciaId:'8',valores:{22:d},estado:'enviado'}];
 
-test('captura incluye el último día local; validación solo después de ese cierre',()=>{
+test('captura incluye el último día; Revisión puede validar desde el inicio sin esperar al cierre',()=>{
   assert.equal(plazoReporte('2026-12-01',contexto,'2026-12-31').capturaAbierta,true);
-  assert.equal(plazoReporte('2026-12-01',contexto,'2026-12-31').puedeValidar,false);
+  assert.equal(plazoReporte('2026-12-01',contexto,'2026-12-31').puedeValidar,true);
   assert.equal(plazoReporte('2026-12-01',contexto,'2027-01-01').capturaAbierta,false);
   assert.equal(plazoReporte('2026-12-01',contexto,'2027-01-01').puedeValidar,true);
   assert.equal(plazoReporte('2026-12-01',contexto,'2026-11-30').capturaAbierta,false);
-  assert.equal(plazoReporte('2024-01-01',{...contexto,frecuencia:'Trimestral'},'2024-03-31').puedeValidar,false);
+  assert.equal(plazoReporte('2026-12-01',contexto,'2026-11-30').puedeValidar,false);
+  assert.equal(plazoReporte('2026-12-01',contexto,'2026-12-01').puedeValidar,true);
+  assert.equal(plazoReporte('2024-01-01',{...contexto,frecuencia:'Trimestral'},'2024-03-31').puedeValidar,true);
 });
 test('dos aportaciones enviadas se calculan juntas sin aprobaciones parciales',()=>{
   assert.equal(calcularConjunto(regla,contexto,aportes().slice(0,1)).estado,'incompleto');

@@ -16,7 +16,7 @@ export interface Aportacion {
 export function plazoReporte(inicio: string, contexto: ContextoMetodologia, hoy: string) {
     const periodo = periodoNatural(inicio, contexto.frecuencia);
     return { ...periodo, capturaAbierta: hoy >= periodo.inicio && hoy <= periodo.fin,
-        puedeValidar: hoy > periodo.fin };
+        puedeValidar: hoy >= periodo.inicio };
 }
 export function calcularConjunto(regla: ReglaMetodologia, contexto: ContextoMetodologia, reportes: Aportacion[], fuentes?: FuentesEvaluacion,conciliaciones:Conciliacion[]=[]) {
     const pendientes = pendientesMetodologia(regla, contexto);

@@ -3,6 +3,7 @@ import { config } from 'dotenv';
 
 import { buildApp } from './app.js';
 import { envSchema } from './env.js';
+import { configurarDemo } from './shared/demo.js';
 import { createReferenciasRepository } from './modules/administracion/repositories/referencias.repository.js';
 import { createAntecedentesRepository } from './modules/administracion/repositories/antecedentes.repository.js';
 import { createCierresRepository } from './modules/operacion/repositories/cierres.repository.js';
@@ -112,6 +113,8 @@ if (!result.success) {
 }
 
 const env = result.data;
+const demoFecha = configurarDemo(process.argv.includes('--demo'), env);
+const clock = () => demoFecha ? new Date(demoFecha + 'T18:00:00Z') : new Date();
 const documentStorage=createR2Storage(env);
 
 // ============================================
@@ -224,13 +227,13 @@ const app = await buildApp(
 
         activaciones:
           createActivacionRepository(pool,undefined,!!documentStorage),
-        bandeja: createBandejaRepository(pool),
+        bandeja: createBandejaRepository(pool, clock),
         consulta: createConsultaRepository(pool),
 
         // ------------------------------------
         // REPORTES
         // ------------------------------------
-        reportesPool: pool,
+        reportesPool: pool, demoFecha,
       }
     : undefined
 );
@@ -263,7 +266,8 @@ app.log.info(
 // MANEJO DE CONEXIONES POSTGRESQL
 // ============================================
 
-if (pool) {
+if (demoFecha) app.log.warn({fechaSimulada: demoFecha}, 'DEMOSTRACIÓN QA: fecha simulada, cifras ficticias, sin validación documental.');
+if (pool && !demoFecha) {
   let pendiente:Promise<unknown>|undefined;
   const actualizarCierres=()=>{
     if(!pendiente)pendiente=cierres!.actualizar().then(r=>{if(r.pendientes.length)app.log.warn({pendientes:r.pendientes},'Hay activaciones que requieren conciliación antes de cerrar.');}).catch(err=>app.log.error({err},'No se pudieron comprobar los cierres de periodo.')).finally(()=>{pendiente=undefined;});
@@ -289,6 +293,8 @@ if (pool) {
 // ============================================
 // CIERRE CONTROLADO DEL SERVIDOR
 // ============================================
+
+if (pool && demoFecha) app.addHook('onClose', async () => { documentStorage?.close?.(); await pool.end(); });
 
 for (
   const signal of ['SIGINT', 'SIGTERM'] as const

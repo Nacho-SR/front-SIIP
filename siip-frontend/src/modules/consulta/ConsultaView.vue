@@ -61,6 +61,7 @@ const auth = useAuthStore();
 
 const indicadoresCatalogo = ref<FichaConsulta[]>([]);
 const resultadosOficiales = ref<ResultadoOficial[]>([]);
+const modoDemostracion = ref(false);
 const cargando = ref(true);
 const error = ref('');
 const errorResultados = ref('');
@@ -137,6 +138,7 @@ async function cargarCatalogo() {
 
   indicadoresCatalogo.value = [];
   resultadosOficiales.value = [];
+  modoDemostracion.value = false;
   cerrarFicha();
 
   error.value = '';
@@ -161,7 +163,7 @@ async function cargarCatalogo() {
           '/consulta/indicadores',
           { signal: controlador.signal }
         ),
-        api.get<{ resultados: ResultadoOficial[] }>(
+        api.get<{ resultados: ResultadoOficial[]; corte?: string; modoDemostracion?: boolean }>(
           '/operacion/resultados',
           { signal: controlador.signal, params: { corte: periodoActivo.value || undefined } }
         )
@@ -194,6 +196,11 @@ async function cargarCatalogo() {
       errorResultados.value =
         'La respuesta de resultados oficiales no es válida.';
     } else {
+      modoDemostracion.value = publicaciones.value.data.modoDemostracion === true;
+      if (modoDemostracion.value && /^\d{4}-\d{2}$/.test(publicaciones.value.data.corte ?? '')) {
+        corteMaximo.value = publicaciones.value.data.corte!;
+        periodoElegido.value = corteMaximo.value;
+      }
       resultadosOficiales.value =
         publicaciones.value.data.resultados;
     }
@@ -270,10 +277,9 @@ const resultadosPorClavePeriodo = computed(() => {
 
 const indicadores = computed<IndicadorConsulta[]>(() =>
   indicadoresCatalogo.value.map(indicador => {
-    const esperado = inicioPeriodoEsperado(
-      indicador.frecuencia,
-      periodoActivo.value
-    );
+    const esperado = modoDemostracion.value
+      ? resultadosOficiales.value.find(r => r.indicadorClave === indicador.clave)?.periodoInicio ?? null
+      : inicioPeriodoEsperado(indicador.frecuencia, periodoActivo.value);
 
     const publicado = esperado
       ? resultadosPorClavePeriodo.value.get(
@@ -658,6 +664,7 @@ function etiquetaSemaforo(
     </section>
 
     <!-- INFORMACIÓN DEL CORTE -->
+    <p v-if="modoDemostracion" role="status"><strong>Demostración: datos ficticios, fecha simulada y resultados aprobados sin validación documental.</strong></p>
     <div class="resultados-info">
       <div>
         Mostrando

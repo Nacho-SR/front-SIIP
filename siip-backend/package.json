@@ -4,6 +4,7 @@
   "description": "",
   "scripts": {
     "dev": "tsx watch src/server.ts",
+    "dev:demo": "tsx watch src/server.ts --demo",
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "start": "node dist/server.js",

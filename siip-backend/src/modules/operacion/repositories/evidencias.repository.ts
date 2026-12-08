@@ -45,7 +45,7 @@ export function createEvidenciasRepository(pool:Pool,storage?:DocumentStorage,on
    const sha=await validarPdf(contenido),db=await pool.connect(),key='evidencias/'+randomUUID()+'.pdf';let subido=false,commit=false,intentoSubida=false;
    try{
     await db.query('BEGIN');const c=await contexto(db,d,u,true);
-    if(!c.activo||c.hoy<d.periodoInicio||(u.rol==='captura'&&c.hoy>c.fin)||(u.rol==='revision'&&c.hoy<=c.fin))throw new HttpError(409,'EVIDENCIA_FUERA_DE_PLAZO','Captura adjunta evidencia dentro del periodo; Revisión concilia después de su cierre. El indicador debe estar activo.');
+    if(!c.activo||c.hoy<d.periodoInicio||(u.rol==='captura'&&c.hoy>c.fin))throw new HttpError(409,'EVIDENCIA_FUERA_DE_PLAZO','Captura adjunta evidencia dentro del periodo; Revisión puede conciliar desde su inicio. El indicador debe estar activo.');
     if((await db.query('SELECT id FROM resultados_indicadores WHERE indicador_id=$1 AND periodo_inicio=$2::date',[d.indicadorId,d.periodoInicio])).rows.length)throw new HttpError(409,'PERIODO_PUBLICADO','El periodo ya está publicado; sus archivos y fuentes se conservan.');
     const tipo=u.rol==='captura'?'aporte':'conciliacion',dep=u.rol==='captura'?u.dependencia_id:null;
     const previa=(await db.query<{version:number}>(`SELECT coalesce(max(version),0) AS version FROM documentos_operacion WHERE metodologia_id=$1 AND variable_id=$2 AND periodo_inicio=$3::date AND tipo=$4 AND dependencia_id IS NOT DISTINCT FROM $5::bigint`,[c.m.id,d.variableId,d.periodoInicio,tipo,dep])).rows[0]!.version;
@@ -63,7 +63,7 @@ export function createEvidenciasRepository(pool:Pool,storage?:DocumentStorage,on
   }catch(e){return errorDB(e);}},
   async conciliar(d:Destino,datos:{version:number;duplicados:string;motivo:string;documentoId:string;versionesConjunto:Record<string,number>},u:Usuario){const db=await pool.connect();try{
    await db.query('BEGIN');const c=await contexto(db,d,u,true);
-   if(!c.activo||c.hoy<=c.fin)throw new HttpError(409,'PERIODO_ABIERTO','Concilia después del cierre y con el indicador activo.');
+   if(!c.activo||c.hoy<d.periodoInicio)throw new HttpError(409,'PERIODO_NO_HABILITADO','Concilia desde el inicio del periodo y con el indicador activo.');
    if((await db.query('SELECT id FROM resultados_indicadores WHERE indicador_id=$1 AND periodo_inicio=$2::date',[d.indicadorId,d.periodoInicio])).rows.length)throw new HttpError(409,'PERIODO_PUBLICADO','El periodo ya tiene una publicación validada.');
    const rows=(await db.query<{id:string;version:number;dependenciaId:string;valores:Record<string,string>;evidencias:Record<string,string>;estado:string}>(`SELECT id::text,version,dependencia_id::text AS "dependenciaId",valores,evidencias,estado FROM reportes_operativos WHERE indicador_id=$1 AND periodo_inicio=$2::date AND metodologia_id=$3 ORDER BY id`,[d.indicadorId,d.periodoInicio,c.m.id])).rows;
    if(!rows.length||!isDeepStrictEqual(datos.versionesConjunto,Object.fromEntries(rows.map(r=>[r.id,r.version]))))throw new HttpError(409,'CONJUNTO_DESACTUALIZADO','Comprueba las versiones actuales de todas las aportaciones.');

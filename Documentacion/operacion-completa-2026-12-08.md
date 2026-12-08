@@ -23,6 +23,16 @@ Para «Dato del periodo» no se salta un periodo ausente ni se asume cero: la hi
 
 Las fuentes se conservan desde el primer envío. Una aprobación o un antecedente registrado después no reemplaza las fuentes congeladas de ese conjunto ni recalcula publicaciones anteriores. Si faltan fuentes en un envío antiguo, se informa que requiere conciliación en lugar de sustituirlas por datos actuales.
 
+## Validación sin espera al cierre — DEC-057
+
+Regla general confirmada por el usuario: desde que inicia el periodo, Revisión
+puede validar y publicar cuando estén completas todas las aportaciones necesarias.
+Se conservan versiones, observaciones, fuentes y evidencias requeridas. La
+conciliación con PDF también puede realizarse antes del cierre. No se habilitan
+cifras tardías, periodos futuros ni modificaciones de publicaciones validadas.
+Los cortes mensuales de Consulta conservan su calendario normal; el arranque
+de demostración muestra expresamente el periodo simulado para presentar el flujo.
+
 ## Consolidación y duplicados
 
 La suma solo se configura cuando las partes no se solapan. La segunda opción exige PDF por aporte y conciliación de Revisión, con valores no negativos. El total real es **suma − duplicados** y debe quedar entre el mayor aporte y la suma. Para conteos, duplicados y aportes son enteros. A=10, B=15 y duplicados=5 dan 20; no se puede descontar 11, porque dejaría un total menor que el aporte de B. Una persona en tres aportes genera dos repeticiones que descontar.
@@ -46,6 +56,37 @@ Un cero explícito cuenta como aportación. Los envíos completos enviados, obse
 El cierre gris es un registro de incumplimiento separado de las publicaciones numéricas. Consulta lo muestra sin valor ni versión de publicación, y con una indicación de si existe justificación. No obtiene nombres de archivo, documentos privados, identificadores de objeto R2 ni expedientes. La justificación conserva el gris y nunca habilita cifras tardías. Administrador abre/cierra recepción y Captura adjunta una nueva versión de PDF; las versiones anteriores permanecen accesibles a los perfiles autorizados.
 
 Cada PDF admite hasta **20 MiB (20 971 520 bytes)**. Se comprueba cabecera, estructura, páginas, ausencia de contraseña, JavaScript y archivos incrustados; la validación se ejecuta en un hilo de trabajo con límites de tiempo/memoria. Esto no constituye un servicio antivirus. Se conserva el archivo original y su SHA-256; la descarga comprueba su integridad y fuerza adjunto privado. Las cargas/versiones/auditoría se confirman en transacciones; si fallan antes de confirmar, se intenta retirar el objeto nuevo. Si la confirmación queda incierta, se conserva y registra la clave para conciliación técnica.
+
+## Recorrido de demostración sin documentos
+
+Por solicitud posterior del usuario, `npm run dev:demo` en `siip-backend` inicia
+un recorrido local separado del arranque normal. Detener antes el backend con
+Ctrl+C; el frontend se inicia como siempre. No requiere migraciones ni editar `.env`.
+
+Este arranque simula **15 de enero de 2028** para Captura/Reportes y permite presentar las fichas **SIIP.99.F99.001–999**. Solo acepta las
+cuentas QA8DIC26 (`qa.siip.a/b/c/sin/revision/consulta.20261208@example.test`, con un
+único nombre entre las barras); conserva sus contraseñas actuales. No permite
+modificar fichas de otras claves, ni operar con cuentas reales. Exige development,
+escucha local y base SIIP en localhost:5432. Las cifras y publicaciones de prueba
+se guardan realmente en esa base, conservando auditoría y versiones.
+
+Para presentar: Captura A/B/C registra las variables de un indicador PRUEBA activo
+no acumulable y sin rectificación; Revisión abre el envío, consulta el cálculo y
+valida conjuntamente; Consulta ve la publicación en el corte simulado. Usar, por
+ejemplo, los casos 001–010 o 013 (cociente). No cambiar las claves para eludir
+restricciones. La vista de Revisión y Consulta advierte que es una demostración.
+
+No se exigen PDF donde la metodología ya permite operar sin ellos; no se falsifican
+evidencias ni conciliaciones. La rectificación de solapamientos sigue requiriendo
+PDF y R2; antecedentes ausentes y aportaciones incompletas conservan sus controles.
+No se ejecuta el trabajo automático de cierres durante este arranque. El reloj del
+sistema, las sesiones y las marcas de auditoría conservan la hora real.
+
+Para volver a operación normal: Ctrl+C y `npm run dev`. Este arranque usa la fecha
+real. Por DEC-057, Revisión valida al completar las aportaciones, sin esperar al cierre. Las publicaciones ficticias persisten, pero
+no aparecen en los cortes reales anteriores a su periodo. No usar la demostración
+con información oficial. Se comprueba con pruebas sin conexión a PostgreSQL; no se
+ejecutó un nuevo recorrido persistido ni se configuró R2 con este cambio.
 
 ## Qué falta para Cloudflare R2
 

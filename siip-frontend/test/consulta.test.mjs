@@ -67,6 +67,18 @@ async function vista(preparar) {
   return { state, html };
 }
 
+test('demostración muestra la publicación ficticia del periodo simulado y avisa que no acredita documentos', async () => {
+  const {html,state}=await vista(s=>{
+    s.modoDemostracion=true;
+    s.corteMaximo='2028-01';s.periodoElegido='2028-01';
+    s.indicadoresCatalogo=[{...fichasPrueba()[0],frecuencia:'Anual'}];
+    s.resultadosOficiales=[{indicadorClave:s.indicadoresCatalogo[0].clave,periodoInicio:'2028-01-01',valor:'75',semaforo:'amarillo',versionPublicacion:'1',metodologiaVersion:1}];
+  });
+  assert.match(html,/Demostración: datos ficticios/);
+  assert.equal(state.indicadores[0].valorValidado,75);
+  assert.equal(state.indicadores[0].semaforo,'amarillo');
+});
+
 test('el corte mensual resuelve periodos naturales de las cuatro frecuencias', () => {
   for (const [corte, trimestral, semestral, anual] of [
     ['2026-01', '2025-T4', '2025-S2', '2025'],

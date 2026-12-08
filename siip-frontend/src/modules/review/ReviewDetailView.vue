@@ -30,6 +30,7 @@ type ColorSemaforo =
   | null;
 
 interface ReporteDetalle {
+  modoDemostracion?: boolean;
   id: string;
   indicadorId: string;
   indicadorClave: string;
@@ -891,15 +892,16 @@ onMounted(() => {
         </p>
 
         <h2>Revisar reporte</h2>
+        <p v-if="reporte.modoDemostracion" role="status" class="help-text"><strong>Demostración con datos ficticios.</strong> La fecha está simulada para presentar el recorrido; no acredita validación documental.</p>
 
         <p class="help-text">
-          Validar comprueba y aprueba todas las aportaciones del indicador y periodo en una sola operación.
+          Validar comprueba y aprueba todas las aportaciones del indicador y periodo en una sola operación, en cuanto estén completas, sin esperar al cierre.
           El resultado oficial se calcula cuando
           todas las variables necesarias para
           el período están aprobadas.
         </p>
 
-        <p v-if="reporte.estado === 'enviado' && !reporte.puedeAprobar" role="status">La aprobación queda bloqueada mientras el periodo siga abierto o el contexto no esté habilitado.</p>
+        <p v-if="reporte.estado === 'enviado' && !reporte.puedeAprobar" role="status">La aprobación queda bloqueada si el periodo aún no inicia o el contexto no está habilitado.</p>
         <FuentesAutomaticas v-if="previsualizacion?.fuentes" :fuentes="previsualizacion.fuentes" conservadas />
         <ConciliarVariable v-for="v in previsualizacion?.variablesConsolidadas??[]" :key="v.id+':'+v.versionConciliacion" :indicador-id="reporte.indicadorId" :periodo-inicio="reporte.periodoInicio" :variable="v" :versiones-conjunto="previsualizacion!.versionesConjunto" :conciliacion="previsualizacion?.conciliaciones?.find(c=>c.variableId===v.id)" :disabled="!puedeRevisar||!reporte.puedeAprobar||cargandoCalculo||procesando" @actualizar="cargarPrevisualizacion(reporteId)" />
         <section v-if="previsualizacion?.aportaciones?.length" aria-label="Aportaciones para la validación conjunta">
