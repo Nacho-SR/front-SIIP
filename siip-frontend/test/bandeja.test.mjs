@@ -120,6 +120,54 @@ test('el historial pagina únicamente envíos propios y conserva motivos tras el
   await state.cargarHistorial();await state.cargarHistorial(true);
   assert.deepEqual(state.historial.map(r=>r.id),['1','2']);assert.equal(requests[1].params.cursor,'1');assert.equal(state.cursor,null);
 });
+
+test('las pestañas separan pendientes, preparación y entregas sin ocultar observaciones corregibles',async()=>{
+ const recibido=envio({estado:'enviado',puedeCorregir:false});
+ const{state,html}=await render(s=>{s.bandeja=vigente;s.cargando=false;s.reportesComprobados=true;s.misReportes=[recibido];s.historial=[{...recibido,version:1}];});
+ assert.equal(state.pestana,'por-enviar');assert.equal(state.porEnviar.length,0);assert.equal(state.enPreparacion.length,0);
+ assert.equal(state.enviosRegistrados.length,1);assert.equal(state.enviosRegistrados[0].version,2);
+ assert.match(html,/role="tablist"/);assert.match(html,/aria-controls="captura-panel-anteriores"/);
+ assert.match(html,/style="display:none;"[^>]*id="captura-panel-anteriores"|id="captura-panel-anteriores"[^>]*style="display:none;"/);
+ state.misReportes=[envio()];state.versiones[state.claveFormulario(indicador.id)]=1;
+ assert.equal(state.porEnviar.length,1);assert.equal(state.puedeCapturar(vigente.indicadores[0]),false);
+ state.recuperarReporte(indicador.id);assert.equal(state.puedeCapturar(vigente.indicadores[0]),true);
+});
+
+test('el historial carga al abrir su pestaña una vez y conserva cifras y observaciones al volver',async()=>{
+ const solicitudes=[];api.defaults.adapter=async c=>{solicitudes.push(c);return response(c,c.url==='/captura/indicadores'?vigente:pagina(c.params.periodo==='anteriores'?[envio({id:'90',periodoInicio:'2026-10-01',estado:'aprobado'})]:[]));};
+ const{state}=await render();await state.cargarBandeja();assert.equal(solicitudes.length,2);
+ const key=state.claveValor(indicador.id,variable.id),form=state.claveFormulario(indicador.id);state.valores[key]='27';state.observaciones[form]='Conservar al cambiar de pestaña';
+ await state.seleccionarPestana('anteriores');assert.equal(state.historialConsultado,true);assert.equal(state.enviosRegistrados[0].id,'90');
+ await state.seleccionarPestana('por-enviar');await state.seleccionarPestana('anteriores');
+ assert.equal(solicitudes.length,3);assert.equal(state.valores[key],'27');assert.equal(state.observaciones[form],'Conservar al cambiar de pestaña');
+});
+
+test('completa las páginas del periodo actual antes de clasificar una captura como pendiente',async()=>{
+ const calls=[];api.defaults.adapter=async c=>{calls.push(c);if(c.url==='/captura/indicadores')return response(c,vigente);return response(c,{...pagina([envio({id:c.params.cursor?'2':'1',estado:'enviado',puedeCorregir:false})]),siguienteCursor:c.params.cursor?null:'1'});};
+ const{state}=await render();await state.cargarBandeja();assert.equal(calls.length,3);assert.deepEqual(calls[2].params,{periodo:'actual',cursor:'1'});assert.equal(state.misReportes.length,2);assert.equal(state.totalPorEnviar,0);
+});
+
+test('un fallo del historial permite reintentar sin perder entregas actuales ni el formulario',async()=>{
+ const{state}=await render(s=>{s.bandeja=vigente;s.reportesComprobados=true;s.misReportes=[envio()];});
+ state.valores[state.claveValor(indicador.id,variable.id)]='28';
+ api.defaults.adapter=async()=>{throw{isAxiosError:true,response:{data:{detail:'Historial temporalmente no disponible'}}};};
+ await state.seleccionarPestana('anteriores');assert.equal(state.historialConsultado,false);assert.match(state.errorHistorial,/temporalmente/);assert.equal(state.enviosRegistrados.length,1);
+ api.defaults.adapter=async c=>response(c,pagina([]));await state.seleccionarPestana('anteriores');assert.equal(state.historialConsultado,true);assert.equal(state.errorHistorial,'');
+ assert.equal(state.valores[state.claveValor(indicador.id,variable.id)],'28');
+});
+
+test('un filtro de pendientes no oculta la acción para corregir un envío habilitado del historial',async()=>{
+ const{state,html}=await render(s=>{s.bandeja=vigente;s.cargando=false;s.reportesComprobados=true;s.misReportes=[envio()];s.busqueda='Otro indicador';s.pestana='anteriores';});
+ assert.equal(state.porEnviar.length,0);assert.match(html,/Ir a corregir captura/);
+});
+
+test('enviar mueve la captura al historial y conserva una confirmación visible al desaparecer de pendientes',async()=>{
+ api.defaults.adapter=c=>Promise.resolve(response(c,c.url==='/captura/indicadores'?vigente:pagina([])));
+ const{state}=await render();await state.cargarBandeja();state.valores[state.claveValor(indicador.id,variable.id)]='42';
+ api.defaults.adapter=async c=>response(c,envio({estado:'enviado',puedeCorregir:false,version:1,valores:{[variable.id]:'42'},mensaje:'Envío confirmado'}));
+ await state.enviarReporte(vigente.indicadores[0]);assert.equal(state.porEnviar.length,0);assert.equal(state.enviosRegistrados.length,1);assert.match(state.mensajeEnvio,/Envío confirmado/);
+ assert.equal(state.enviosRegistrados[0].valores[variable.id],'42');
+});
 test('las fuentes automáticas muestran valores y fuentes en solo lectura sin inputs',async()=>{
  const html=await renderToString(createSSRApp(FuentesAutomaticas,{conservadas:true,fuentes:{referencias:[{campo:'denominador',clave:'POBLACION',valor:'100000',unidadMedida:'personas',version:1,vigenteDesde:'2026-01-01',fuente:'Fuente QA <script>no ejecutar</script>'}],antecedentes:[],historial:[]}}));
  assert.match(html,/100000 personas/);assert.match(html,/solo lectura/);assert.match(html,/conservados con el envío/);

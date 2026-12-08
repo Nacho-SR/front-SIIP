@@ -54,3 +54,43 @@ su condición y fuentes actuales; el pulido visual no completa sus módulos oper
 
 La comprobación en Chrome no sustituye una prueba con dispositivos físicos,
 teclados virtuales o lectores de pantalla. No se despliega ni se publica esta revisión.
+
+## Captura con pestañas — 08/12/2026
+
+La vista de Captura separa las tareas disponibles del registro de entregas:
+
+- **Por enviar:** indicadores habilitados para el periodo actual y correcciones
+  permitidas. Cada indicador muestra clave, nombre, frecuencia, variables y cierre;
+  su formulario se despliega al abrir la fila. Las asignaciones futuras o sin
+  activar quedan en un bloque secundario plegado.
+- **Envíos anteriores:** entregas propias del periodo actual y de periodos previos,
+  con estado, versión, valores, observaciones y fuentes conservadas. Los detalles
+  se despliegan por envío. Una observación corregible permite volver al formulario;
+  las correcciones vencidas conservan el bloqueo y su motivo.
+
+Las pestañas tienen roles y relaciones accesibles, foco visible y navegación con
+flechas, Inicio y Fin. Cambiar de pestaña o cerrar una fila conserva los valores
+en memoria mientras la vista está abierta; no añade borradores persistidos ni usa
+almacenamiento del navegador. Salir de la vista elimina ese estado temporal.
+
+El historial se consulta al abrir su pestaña y conserva la paginación y el reintento.
+Los envíos actuales se consultan completos, incluidas sus páginas adicionales, antes
+de clasificar pendientes. Se eliminan duplicados entre ambas listas. La confirmación
+de un envío sigue visible cuando su formulario pasa al historial.
+
+Se reutilizan botones, colores y bordes compartidos. Los formularios pasan a una
+columna en móvil; las fuentes automáticas quedan en un desplegable secundario.
+Se conservan las validaciones de dependencia, sesión, periodo, versión y cierre,
+así como los componentes existentes de evidencias y fuentes automáticas.
+
+Validación: compilación y 104 pruebas del frontend aprobadas; 13 pruebas de permisos
+frontend/API aprobadas. Chrome comprobó navegación, carga diferida y conservación
+de cifras con datos sintéticos. Se inspeccionaron capturas de 1440, 1024, 820, 768,
+390 y 320 px, sin desbordamiento horizontal detectado por el script de capturas.
+No se consultó ni modificó PostgreSQL ni se hicieron envíos reales.
+
+Taste terminó en **GATE: OPEN 12**, con cinco excepciones documentadas: conserva
+observaciones sobre estructura de página comercial que no se aplicaron a esta
+pantalla operativa. Su comprobador independiente de layout falló internamente;
+no se declara PASS. Informe, resultados y capturas en
+`../QA-captura-tabs-2026-12-08/reporte.md`.
