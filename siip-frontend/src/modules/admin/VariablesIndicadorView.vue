@@ -949,11 +949,9 @@ onMounted(() => {
           v-if="indicador.activo"
           class="error"
         >
-          Este indicador está activo. Sus
-          definiciones y asignaciones requieren
-          el flujo correspondiente de cambio
-          de metodología.
+          Este indicador está activo. Sus definiciones y asignaciones están en solo lectura.
         </p>
+        <p v-else class="nota">Puedes editar las variables registradas y sus responsables. Después de cambiar una definición, vuelve a guardar Cálculo y semáforo antes de activar. Las versiones anteriores se conservan.</p>
 
         <form @submit.prevent="guardar">
           <fieldset
@@ -997,7 +995,7 @@ onMounted(() => {
                     required
                     maxlength="40"
                     pattern="[A-Za-z][A-Za-z0-9_]{0,39}"
-                    :readonly="!!variable.id"
+                    :readonly="!puedeEditar"
                     placeholder="Ej. N"
                   />
                 </label>
@@ -1010,7 +1008,7 @@ onMounted(() => {
                     required
                     maxlength="2000"
                     rows="3"
-                    :readonly="!!variable.id"
+                    :readonly="!puedeEditar"
                   ></textarea>
                 </label>
 
@@ -1021,21 +1019,21 @@ onMounted(() => {
                     v-model="variable.unidadMedida"
                     required
                     maxlength="200"
-                    :readonly="!!variable.id"
+                    :readonly="!puedeEditar"
                     placeholder="Ej. reportes"
                   />
                 </label>
 
                 <label
                   :class="{
-                    'campo-bloqueado': !!variable.id
+                    'campo-bloqueado': !puedeEditar
                   }"
                 >
                   Tipo de dato
 
                   <select
                     v-model="variable.tipoDato"
-                    :disabled="!!variable.id"
+                    :disabled="!puedeEditar"
                   >
                     <option value="entero">
                       Entero (conteos)
@@ -1137,9 +1135,7 @@ onMounted(() => {
                 v-else
                 class="nota"
               >
-                Definición registrada.
-                Puedes cambiar el tipo de variable
-                y la dependencia responsable.
+                El identificador de esta variable se conserva al guardar cambios.
               </p>
 
             </fieldset>

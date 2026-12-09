@@ -308,7 +308,9 @@ const grupos: GrupoCampos[] = [
         clave: 'condicionAcumulacion',
         etiqueta: 'Condición de acumulación',
         columna: 21,
-        tipo: 'text'
+        tipo: 'select',
+        opciones: ['Acumulable', 'No acumulable'],
+        ayuda: 'Define esta condición antes de activar el indicador.'
       },
       {
         clave: 'sentido',
@@ -697,7 +699,7 @@ function volver() {
     <p v-if="cargandoFicha" class="nota" role="status">Cargando ficha…</p>
     <p v-if="ficha?.activo" class="nota" role="status">Este indicador está activo: su ficha está en solo lectura.</p>
     <nav v-if="ficha && cargaCompleta" class="acciones" aria-label="Configuración operativa de la ficha">
-      <router-link class="btn-secundario" :to="{ name: 'AdministradorVariablesIndicador', params: { id: ficha.id } }">1. Registrar variables y responsables</router-link>
+      <router-link class="btn-secundario" :to="{ name: 'AdministradorVariablesIndicador', params: { id: ficha.id } }">1. Variables y responsables</router-link>
       <router-link class="btn-secundario" :to="{ name: 'AdministradorMetodologiaIndicador', params: { id: ficha.id } }">2. Configurar cálculo y semáforo</router-link>
     </nav>
     <button v-if="idEdicion && error && !cargaCompleta" type="button" class="btn-secundario" :disabled="cargandoFicha" @click="cargarFicha">Reintentar carga de ficha</button>

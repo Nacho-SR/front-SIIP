@@ -21,7 +21,7 @@ test('asignación y auditoría se confirman juntas, sin activar ni ejecutar fór
   const result = await f.repository.save('1', { version: 0, variables: [{ ...variable, dependenciaId: '7' }] }, '5');
   assert.equal(result.version, 1);
   const update = f.calls.find(c => c.sql.startsWith('UPDATE variables_indicador'));
-  assert.deepEqual(update.params, ['7', '1', '1', null,null,null]);
+  assert.deepEqual(update.params, ['7', '1', '1', null,null,null,variable.codigo,variable.descripcion,variable.unidadMedida,variable.tipoDato]);
   assert.ok(f.calls.some(c => c.sql.includes('FOR UPDATE')));
   assert.ok(f.calls.some(c => c.sql.includes('FOR SHARE')));
   assert.equal(f.calls.find(c => c.sql.includes('INSERT INTO auditoria')).params[0], '5');
@@ -50,20 +50,40 @@ test('clasificación se conserva si se omite y su cambio incrementa versión con
   assert.equal(JSON.parse(audit.params[3]).tipoVariable, 'fija');
   assert.equal(JSON.parse(audit.params[4]).tipoVariable, 'actualizacion_periodica');
 });
-test('rechaza activo, versiones obsoletas, dependencias inactivas, variables ajenas u omitidas y cambios de definición', async () => {
+test('rechaza activo, versiones obsoletas, dependencias inactivas y variables ajenas u omitidas', async () => {
   for (const [options, data, codigo] of [
     [{ activo: true }, { version: 0, variables: [variable] }, 'INDICADOR_ACTIVO'],
     [{ version: 1 }, { version: 0, variables: [variable] }, 'CONFIGURACION_DESACTUALIZADA'],
     [{ active: [] }, { version: 0, variables: [{ ...variable, dependenciaId: '7' }] }, 'DEPENDENCIA_NO_DISPONIBLE'],
     [{}, { version: 0, variables: [variable, { ...variable, id: '99', codigo: 'D' }] }, 'VARIABLE_AJENA'],
     [{}, { version: 0, variables: [{ ...variable, id: undefined }] }, 'VARIABLE_OMITIDA'],
-    [{}, { version: 0, variables: [{ ...variable, descripcion: 'Otra definición' }] }, 'DEFINICION_NO_EDITABLE'],
   ]) {
     const f = fixture(options);
     await assert.rejects(f.repository.save('1', data, '5'), { codigo });
     assert.equal(f.calls.at(-1).sql, 'ROLLBACK');
     assert.equal(f.released(), true);
   }
+});
+
+test('editar una definición conserva el ID, usa parámetros y confirma auditoría y versión en la misma transacción',async()=>{
+ const f=fixture(),editada={...variable,codigo:'M',descripcion:"Mujeres'; DROP TABLE usuarios; --",unidadMedida:'personas',tipoDato:'decimal'};
+ const r=await f.repository.save('1',{version:0,variables:[editada]},'5');
+ const update=f.calls.find(c=>c.sql.startsWith('UPDATE variables_indicador'));
+ assert.deepEqual(update.params,[null,'1','1',null,null,null,'M',editada.descripcion,'personas','decimal']);
+ assert.match(update.sql,/WHERE id = \$2 AND indicador_id = \$3/);assert(!update.sql.includes(editada.descripcion));
+ assert(!f.calls.some(c=>c.sql.includes('INSERT INTO variables_indicador')));assert.equal(r.version,1);
+ const audit=f.calls.find(c=>c.sql.includes('INSERT INTO auditoria'));
+ assert.equal(audit.params[1],'1');assert.equal(audit.params[2],'modificar');
+ assert.equal(JSON.parse(audit.params[3]).unidadMedida,'reportes');assert.equal(JSON.parse(audit.params[4]).unidadMedida,'personas');
+ assert.equal(f.calls.at(-1).sql,'COMMIT');
+});
+
+test('las definiciones activas y las ediciones sin auditoría no se guardan',async()=>{
+ for(const [options,error] of [[{activo:true},{codigo:'INDICADOR_ACTIVO'}],[{auditFailure:true},/Sin auditoría/]]){
+  const f=fixture(options);
+  await assert.rejects(f.repository.save('1',{version:0,variables:[{...variable,unidadMedida:'personas'}]},'5'),error);
+  assert.equal(f.calls.at(-1).sql,'ROLLBACK');assert(!f.calls.some(c=>c.sql==='COMMIT'));
+ }
 });
 test('un fallo de auditoría revierte la asignación y la versión', async () => {
   const f = fixture({ auditFailure: true });

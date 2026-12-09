@@ -67,19 +67,17 @@ export function createVariablesRepository(pool: Pool): VariablesRepository {
         for (const item of data.variables) {
           const before = item.id ? previous.find(variable => variable.id === item.id) : undefined;
           if (item.id && !before) throw new HttpError(422, 'VARIABLE_AJENA', 'Una variable no pertenece al indicador seleccionado.');
-          if (before && ['codigo', 'descripcion', 'unidadMedida', 'tipoDato'].some(key => before[key as keyof Variable] !== item[key as keyof typeof item])) {
-            throw new HttpError(422, 'DEFINICION_NO_EDITABLE', 'Las variables registradas conservan su definición. Puedes cambiar su dependencia.');
-          }
+          const definicionCambio=before && ['codigo', 'descripcion', 'unidadMedida', 'tipoDato'].some(key => before[key as keyof Variable] !== item[key as keyof typeof item]);
           const tipoVariable = item.tipoVariable === undefined ? before?.tipoVariable ?? null : item.tipoVariable;
           const dependencias=[...(item.dependencias??before?.dependencias?.map(d=>d.id)??[])].sort((a,b)=>BigInt(a)<BigInt(b)?-1:BigInt(a)>BigInt(b)?1:0);
           const consolidacion=item.consolidacion===undefined?before?.consolidacion??null:item.consolidacion;
           const modoAcumulacion=item.modoAcumulacion===undefined?before?.modoAcumulacion??null:item.modoAcumulacion;
           if(tipoVariable==='consolidada'&&(item.dependenciaId!==null||dependencias.length<2||!consolidacion))throw new HttpError(422,'CONSOLIDACION_INCOMPLETA','Una variable consolidada requiere al menos dos dependencias, un método de consolidación y ninguna asignación individual.');
           if(tipoVariable!=='consolidada'&&(dependencias.length||consolidacion))throw new HttpError(422,'CONSOLIDACION_NO_APLICABLE','La asignación múltiple y su método solo corresponden a variables consolidadas.');
-          if(before&&before.dependenciaId===item.dependenciaId&&(before.tipoVariable??null)===tipoVariable&&(before.consolidacion??null)===consolidacion&&(before.modoAcumulacion??null)===modoAcumulacion&&isDeepStrictEqual(before.dependencias?.map(d=>d.id)??[],dependencias))continue;
+          if(before&&!definicionCambio&&before.dependenciaId===item.dependenciaId&&(before.tipoVariable??null)===tipoVariable&&(before.consolidacion??null)===consolidacion&&(before.modoAcumulacion??null)===modoAcumulacion&&isDeepStrictEqual(before.dependencias?.map(d=>d.id)??[],dependencias))continue;
           let variableId = item.id;
           if (before) {
-            await client.query('UPDATE variables_indicador SET dependencia_id = $1, tipo_variable = $4,consolidacion=$5,modo_acumulacion=$6 WHERE id = $2 AND indicador_id = $3', [item.dependenciaId, item.id, id, tipoVariable,consolidacion,modoAcumulacion]);
+            await client.query('UPDATE variables_indicador SET dependencia_id = $1, tipo_variable = $4,consolidacion=$5,modo_acumulacion=$6,codigo=$7,descripcion=$8,unidad_medida=$9,tipo_dato=$10 WHERE id = $2 AND indicador_id = $3', [item.dependenciaId, item.id, id, tipoVariable,consolidacion,modoAcumulacion,item.codigo,item.descripcion,item.unidadMedida,item.tipoDato]);
           } else {
             variableId = (await client.query<{ id: string }>(`
               INSERT INTO variables_indicador (indicador_id, codigo, descripcion, unidad_medida, tipo_dato, dependencia_id, tipo_variable,consolidacion,modo_acumulacion)

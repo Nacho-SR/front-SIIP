@@ -57,7 +57,7 @@ async function preparacion(database: Pool | PoolClient, id: string, clock: () =>
   const frecuencia = row.periodicidad as Frecuencia;
   return { indicadorId: id, activo: row.activo, metodologiaId: current?.id ?? null, versionMetodologia: current?.version ?? 0,
     frecuencia, minimoInicio: inicioMinimo,
-    puedeActivar: pendientes.length === 0, pendientes, historial };
+    puedeActivar: pendientes.length === 0, pendientes:[...new Set(pendientes)], historial };
 }
 function databaseError(error: unknown): never {
   if (['42P01', '42703'].includes((error as { code?: string }).code ?? '')) throw new HttpError(503, 'ACTIVACION_NO_CONFIGURADA', 'Falta preparar las tablas de activación. Comprueba SQL 007 y 008 en la base del backend.');

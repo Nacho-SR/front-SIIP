@@ -23,7 +23,7 @@ async function fixture(t) {
       async find(id) { calls.push(['get', id]); return data; },
       async save(id, input, actor) {
         calls.push(['put', id, input, actor]);
-        return { indicadorId: id, version: 1, variables: input.variables.map(v => ({ ...v, id: '9007199254740993', dependenciaNombre: null, dependenciaActiva: null })) };
+        return { indicadorId: id, version: 1, variables: input.variables.map(v => ({ ...v, id: v.id??'9007199254740993', dependenciaNombre: null, dependenciaActiva: null })) };
       },
     },
   });
@@ -62,6 +62,14 @@ test('la configuración conserva IDs largos, normaliza códigos y entrega versi�
   assert.equal(calls.at(-1)[3], '1');
   assert.equal(saved.json().activo, undefined);
 });
+test('PUT acepta editar la definición de una variable registrada conservando su ID',async t=>{
+ const {app,headers,calls}=await fixture(t);
+ const editada={...variable,id:'9007199254740993',codigo:'M',descripcion:'Mujeres totales',unidadMedida:'personas',tipoDato:'decimal'};
+ const r=await app.inject({method:'PUT',url,headers,payload:{version:0,variables:[editada]}});
+ assert.equal(r.statusCode,200,r.body);assert.equal(r.json().variables[0].id,editada.id);
+ assert.equal(calls.at(-1)[2].variables[0].unidadMedida,'personas');assert.equal(calls.at(-1)[2].variables[0].tipoDato,'decimal');
+});
+
 test('validación rechaza duplicados, parámetros extra y asignaciones múltiples', () => {
   for (const data of [
     { version: 0, variables: [variable, { ...variable, codigo: 'n' }] },

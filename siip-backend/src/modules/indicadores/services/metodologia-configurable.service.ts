@@ -18,7 +18,7 @@ export function pendientesMetodologia(regla: ReglaMetodologia, contexto: Context
     pendientes.push('Una fuente de captura periódica está clasificada como fija o calculada. Corrige su origen; no puede solicitarse como captura periódica.');
   }
   try{configuracionAcumulacion(regla,contexto);}catch(e){if(e instanceof HttpError)pendientes.push(e.message);else throw e;}
-  if(contexto.acumulacion!=='No acumulable'&&contexto.variables.some(v=>periodicas.includes(v.id)&&!v.modoAcumulacion))pendientes.push('Elige Dato del periodo o Total ya acumulado para cada entrada periódica utilizada.');
+  if(contexto.acumulacion==='Acumulable'&&contexto.variables.some(v=>periodicas.includes(v.id)&&!v.modoAcumulacion))pendientes.push('Elige Dato del periodo o Total ya acumulado para cada entrada periódica utilizada.');
   for(const v of contexto.variables.filter(v=>periodicas.includes(v.id)&&v.tipoVariable==='consolidada')){
    if(!v.consolidacion||responsablesVariable(v).length<2||v.dependenciaId)pendientes.push(`Define las dependencias y el método de consolidación de ${v.codigo}.`);
   }

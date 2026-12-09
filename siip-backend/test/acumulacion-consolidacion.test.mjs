@@ -4,10 +4,17 @@ import {periodosAcumulacion,configuracionAcumulacion} from '../src/modules/indic
 import {totalRectificado,consolidarEntradas} from '../src/modules/operacion/services/consolidacion.service.ts';
 import {calcularConjunto} from '../src/modules/operacion/services/reportes-calculo.service.ts';
 import {resolverAcumulaciones} from '../src/modules/operacion/repositories/fuentes.repository.ts';
+import {pendientesMetodologia} from '../src/modules/indicadores/services/metodologia-configurable.service.ts';
 const v={id:'1',codigo:'N',descripcion:'Total',tipoDato:'entero',unidadMedida:'personas',dependenciaId:'7',dependenciaNombre:'A',dependenciaActiva:true,modoAcumulacion:'dato_periodo'};
 const ctx={versionVariables:1,frecuencia:'Mensual',unidadResultado:'personas',sentido:'Ascendente',acumulacion:'Acumulable',variables:[v]};
 const regla={tipo:'configurable',calculo:{tipo:'directo',variable:{origen:'periodica',variableId:'1'}},semaforo:{tipo:'bandas',sentido:'ascendente',amarillo:'20',verde:'30',incluyeAmarillo:true,incluyeVerde:true},acumulacion:{meses:3,inicioBloque:'2026-10-01'}};
 const aporte=n=>[{dependenciaId:'7',estado:'enviado',valores:{'1':n}}];
+
+test('una condición sin declarar exige completar la ficha, sin asumir acumulación ni modos de entrada',()=>{
+ const indefinido={...ctx,acumulacion:'',variables:[{...v,modoAcumulacion:undefined}]};
+ assert.throws(()=>configuracionAcumulacion(regla,indefinido),{codigo:'CONDICION_ACUMULACION_PENDIENTE'});
+ assert.deepEqual(pendientesMetodologia(regla,indefinido),['Define en la ficha la condición de acumulación: Acumulable o No acumulable.']);
+});
 test('bloques naturales bimestrales, trimestrales, semestrales y multianuales separados de captura',()=>{
  assert.deepEqual(periodosAcumulacion(regla,ctx,'2026-12-01'),['2026-10-01','2026-11-01']);
  assert.deepEqual(periodosAcumulacion(regla,ctx,'2027-04-01'),[]);

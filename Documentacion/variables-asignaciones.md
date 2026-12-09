@@ -1,5 +1,28 @@
 # Variables, dependencias y cuatro ejemplos iniciales — 10/11/2026
 
+## Actualización de edición — 09/12/2026
+
+Por solicitud expresa del usuario, Administrador puede editar código, descripción,
+unidad de medida y tipo de dato de variables ya registradas en un indicador
+**inactivo**, además de sus responsables. Sustituye la restricción original de
+definición inmutable descrita más abajo. Se conserva el ID de la entrada; no se
+elimina ni se crea una variable de reemplazo.
+
+La API mantiene bloqueo de fila, control de versión, unicidad del código por
+indicador y auditoría del antes/después en la misma transacción. Una definición
+modificada incrementa `version_variables`. Después debe guardarse nuevamente
+**Cálculo y semáforo** para actualizar su contexto antes de activar. Las versiones
+de metodología, reportes y publicaciones anteriores conservan sus datos; no hay
+recálculo ni cambios automáticos en registros existentes por actualizar el código.
+Los indicadores activos siguen en solo lectura y la API rechaza sus cambios.
+
+La ficha usa un selector **Condición de acumulación** con `Acumulable` y
+`No acumulable`. Un valor vacío queda pendiente de definir: el backend informa
+esa condición faltante y no lo interpreta como acumulable. El selector se usa
+tanto en alta como en edición. No se aplicaron migraciones con este ajuste.
+
+## Alcance original, conservado como antecedente
+
 Solicitud del equipo (DEC-043): cargar los ejemplos ficticios 130–133 y configurar
 entradas/asignaciones desde Administrador. No habilita la captura operativa ni el
 cálculo o publicación de resultados.

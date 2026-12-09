@@ -2,6 +2,7 @@ import type {ContextoMetodologia,ReglaMetodologia} from '../schemas/metodologia.
 import {inicioPeriodoValido,mesesFrecuencia,siguientePeriodo} from './periodos.service.js';
 import {HttpError} from '../../../shared/http-error.js';
 export function configuracionAcumulacion(regla:ReglaMetodologia,ctx:ContextoMetodologia){
+ if(!['Acumulable','No acumulable'].includes(ctx.acumulacion))throw new HttpError(422,'CONDICION_ACUMULACION_PENDIENTE','Define en la ficha la condición de acumulación: Acumulable o No acumulable.');
  if(ctx.acumulacion==='No acumulable'){
   if(regla.tipo==='configurable'&&regla.acumulacion)throw new HttpError(422,'ACUMULACION_NO_APLICABLE','La ficha está clasificada como no acumulable.');
   return undefined;
