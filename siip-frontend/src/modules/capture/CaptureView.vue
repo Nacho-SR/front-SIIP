@@ -3,6 +3,8 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import axios from 'axios';
 import api from '../../core/api';
+import ListaPaginada from '../../components/ListaPaginada.vue';
+import { useDialogFocus } from '../../core/useDialogFocus';
 import { useAuthStore } from '../../store/auth.store';
 import FuentesAutomaticas from '../../components/FuentesAutomaticas.vue';
 import EvidenciasVariable from '../../components/EvidenciasVariable.vue';
@@ -16,6 +18,7 @@ interface VariableAsignada {
     consolidacion?:'suma'|'rectificacion';modoAcumulacion?:'dato_periodo'|'total_acumulado';
 }
 interface IndicadorAsignado {
+    tieneReferenciasFijas?: boolean;
     id: string;
     clave: string;
     nombre: string;
@@ -86,6 +89,46 @@ type Pestana = 'por-enviar' | 'anteriores';
 const pestana = ref<Pestana>('por-enviar');
 const pestanas = [{ id: 'por-enviar', nombre: 'Por enviar' }, { id: 'anteriores', nombre: 'Envíos anteriores' }] as const;
 const historialConsultado = ref(false), mensajeEnvio = ref('');
+const indicadorAbierto = ref<string | null>(null), dialogo = ref<HTMLElement | null>(null);
+const capturaSeleccionada = computed(() => bandeja.value?.indicadores.find(i => i.id === indicadorAbierto.value) ?? null);
+const modalAbierto = computed(() => capturaSeleccionada.value !== null);
+function cerrarModal() { if (capturaSeleccionada.value && estado(capturaSeleccionada.value.id).enviando) return; indicadorAbierto.value = null; ++solicitudFicha; }
+useDialogFocus(dialogo, modalAbierto, cerrarModal);
+type Ficha = {id: string; definicion: string; objetivo: string; unidad: string; fuente: string; desagregacion: string; meta: string; periodoCumplimiento: string};
+const fichas = ref<Record<string, Ficha>>({}), cargandoFicha = ref(false), errorFicha = ref('');
+const pdfTemporales = reactive<Record<string, File>>({}), erroresPdf = reactive<Record<string, string>>({}), lecturasPdf = reactive<Record<string, number>>({});
+let solicitudFicha = 0;
+async function cargarFicha(id: string) {
+    const n = ++solicitudFicha, sesion = identidad.value;
+    errorFicha.value = ''; cargandoFicha.value = !fichas.value[id];
+    if (fichas.value[id]) return;
+    try {
+        const {data} = await api.get<{indicadores: Ficha[]}>('/consulta/indicadores');
+        if (n !== solicitudFicha || sesion !== identidad.value || indicadorAbierto.value !== id) return;
+        const ficha = data.indicadores?.find(f => f.id === id);
+        if (!ficha) throw new Error('Ficha no disponible');
+        fichas.value[id] = ficha;
+    } catch {
+        if (n === solicitudFicha && sesion === identidad.value) errorFicha.value = 'No se pudo consultar la ficha documental. Puedes reintentar sin perder los datos escritos.';
+    } finally { if (n === solicitudFicha) cargandoFicha.value = false; }
+}
+async function elegirPdf(i: IndicadorAsignado, event: Event) {
+    if (!puedeCapturar(i) || estado(i.id).enviando) return;
+    const input = event.target as HTMLInputElement, archivo = input.files?.[0], key = claveFormulario(i.id), version = generacion;
+    const lectura = lecturasPdf[key] = (lecturasPdf[key] ?? 0) + 1;
+    delete pdfTemporales[key]; erroresPdf[key] = '';
+    if (!archivo) return;
+    if (!archivo.size || archivo.size > 20 * 1024 * 1024 || !archivo.name.toLowerCase().endsWith('.pdf')) {
+        erroresPdf[key] = 'Selecciona un PDF con contenido de hasta 20 MiB.'; input.value = ''; return;
+    }
+    try {
+        const cabecera = new TextDecoder().decode(await archivo.slice(0, 5).arrayBuffer());
+        if (version !== generacion || lectura !== lecturasPdf[key]) return;
+        if (cabecera !== '%PDF-') { erroresPdf[key] = 'El archivo seleccionado no tiene cabecera PDF.'; input.value = ''; return; }
+        pdfTemporales[key] = archivo;
+    } catch { if (version === generacion) erroresPdf[key] = 'No se pudo leer el archivo.'; }
+}
+
 function pendienteDeEnvio(i: IndicadorAsignado) {
     const r = reporteActual(i.id), hoy = bandeja.value?.fechaServidor;
     return !!hoy && i.activo && i.primerPeriodo !== null && i.periodoActual.inicio >= i.primerPeriodo
@@ -113,9 +156,8 @@ function moverPestanas(event: KeyboardEvent) {
 async function abrirCaptura(id: string) {
     if (!porEnviar.value.some(i => i.id === id)) { busqueda.value = ''; agrupacion.value = ''; }
     await seleccionarPestana('por-enviar');
-    await nextTick();
-    const fila = document.getElementById('captura-indicador-' + id) as HTMLDetailsElement | null;
-    if (fila) { fila.open = true; fila.querySelector('summary')?.focus(); }
+    indicadorAbierto.value = id;
+    await cargarFicha(id);
 }
 async function actualizarVista() {
     await cargarBandeja();
@@ -136,7 +178,7 @@ function puedeCapturar(i: IndicadorAsignado) {
         && (!r || (r.estado === 'observado' && r.puedeCorregir && versiones[claveFormulario(i.id)] === r.version));
 }
 function detalleError(e: unknown) { return axios.isAxiosError(e) && typeof e.response?.data?.detail === 'string' ? e.response.data.detail : 'No se pudo completar la solicitud.'; }
-function limpiarFormulario() { generacion++; for (const map of [valores, observaciones, versiones, estados, fuentes,evidencias])
+function limpiarFormulario() { generacion++; indicadorAbierto.value = null; ++solicitudFicha; fichas.value = {}; errorFicha.value = ''; for (const map of [valores, observaciones, versiones, estados, fuentes,evidencias,pdfTemporales,erroresPdf,lecturasPdf])
     for (const k of Object.keys(map))
         delete map[k]; }
 function recuperarReporte(id: string) {
@@ -286,6 +328,10 @@ async function enviarReporte(i: IndicadorAsignado) {
         versiones[key] = data.version;
         estados[i.id] = { enviando: false, enviado: true, error: '', mensaje: data.mensaje };
         mensajeEnvio.value = `${i.clave}: ${data.mensaje}`;
+        delete pdfTemporales[key];
+        cerrarModal();
+        await nextTick();
+        if (typeof document !== 'undefined') document.getElementById('captura-tab-por-enviar')?.focus();
     }
     catch (e) {
         if (sesion === identidad.value && versionFormulario === generacion && key === claveFormulario(i.id))
@@ -366,13 +412,61 @@ onUnmounted(() => { ++solicitud; ++solicitudHistorial; controlador?.abort(); lim
           <p v-if="!bandeja.indicadores.length" class="message">No hay variables asignadas a tu dependencia.</p>
           <p v-else-if="!porEnviar.length" class="empty-state">{{ busqueda || agrupacion ? 'No hay capturas disponibles con estos filtros.' : 'No tienes envíos pendientes habilitados para este periodo.' }}<span>Consulta tus entregas en Envíos anteriores.</span></p>
 
+          <ListaPaginada :elementos="porEnviar" nombre="capturas disponibles" v-slot="{ filas }">
+            <div class="indicator-list">
+              <button v-for="indicador in filas" :id="'captura-indicador-' + indicador.id" :key="indicador.id" type="button" class="indicator-card indicator-summary capture-row" aria-haspopup="dialog" @click="abrirCaptura(indicador.id)">
+                <div class="indicator-title"><span class="indicator-key">{{ indicador.clave }}</span><h3>{{ indicador.nombre }}</h3><p>{{ indicador.frecuencia }} · {{ indicador.variables.length }} variables</p></div>
+                <div class="summary-action"><span class="status-badge" :class="reporteActual(indicador.id)?.estado === 'observado' ? 'observado' : 'pendiente'">{{ reporteActual(indicador.id)?.estado === 'observado' ? 'Corregir observación' : 'Por capturar' }}</span><span class="period-label">Cierra el {{ formatearFecha(indicador.periodoActual.fin) }}</span><span class="open-label">Abrir captura →</span></div>
+              </button>
+            </div>
+          </ListaPaginada>
+
+          <details v-if="enPreparacion.length" class="preparation">
+            <summary>Próximas capturas y asignaciones sin habilitar <span class="tab-count">{{ enPreparacion.length }}</span></summary>
+            <p>Estas asignaciones todavía no permiten enviar datos. Su disponibilidad depende de la activación y del periodo autorizado.</p>
+            <ListaPaginada :elementos="enPreparacion" nombre="asignaciones en preparación" v-slot="{ filas }"><article v-for="i in filas" :key="i.id" class="preparation-row">
+              <span class="indicator-key">{{ i.clave }}</span><h3>{{ i.nombre }}</h3>
+              <p>{{ !i.activo ? 'Sin activar' : i.primerPeriodo ? 'Inicio de aplicación: ' + formatearFecha(i.primerPeriodo) : 'Sin inicio registrado' }} · {{ i.frecuencia }}</p>
+              <dl><div v-for="v in i.variables" :key="v.id"><dt>{{ v.codigo }} — {{ v.descripcion }}</dt><dd>{{ v.unidadMedida }} · {{ v.tipoDato === 'entero' ? 'Entero' : 'Decimal' }}</dd></div></dl>
+            </article></ListaPaginada>
+          </details>
+        </section>
+
+        <section v-show="pestana === 'anteriores'" id="captura-panel-anteriores" role="tabpanel" aria-labelledby="captura-tab-anteriores" tabindex="0" class="tab-panel" :aria-busy="cargandoHistorial">
+          <div class="panel-heading"><h2>Registro de envíos</h2><p>Consulta las entregas de tu dependencia, incluidas las del periodo actual. Abre un envío para ver sus cifras y observaciones.</p></div>
+          <div v-if="errorHistorial" class="message error" role="alert"><p>{{ errorHistorial }}</p><button class="btn-secundario" type="button" :disabled="cargandoHistorial" @click="cargarHistorial()">Reintentar historial</button></div>
+          <p v-if="cargandoHistorial" role="status" class="result-count">Consultando envíos anteriores…</p>
+          <p v-else-if="historialConsultado && !enviosRegistrados.length && !errorHistorial" class="empty-state">Todavía no has realizado envíos.</p>
           <div class="indicator-list">
-            <details v-for="indicador in porEnviar" :id="'captura-indicador-' + indicador.id" :key="indicador.id" name="captura-disponible" class="indicator-card">
+            <ListaPaginada :elementos="enviosRegistrados" nombre="envíos anteriores" v-slot="{ filas }"><details v-for="r in filas" :key="r.id" name="captura-historial" class="indicator-card history-card">
               <summary class="indicator-summary">
-                <div class="indicator-title"><span class="indicator-key">{{ indicador.clave }}</span><h3>{{ indicador.nombre }}</h3><p>{{ indicador.frecuencia }} · {{ indicador.variables.length }} {{ indicador.variables.length === 1 ? 'variable' : 'variables' }}</p></div>
-                <div class="summary-action"><span v-if="reporteActual(indicador.id)?.estado === 'observado'" class="status-badge observado">Corregir observación</span><span v-else class="status-badge pendiente">Por capturar</span><span class="period-label">Cierra el {{ formatearFecha(indicador.periodoActual.fin) }}</span><span class="summary-chevron" aria-hidden="true"></span></div>
+                <div class="indicator-title"><span class="indicator-key">{{ r.indicadorClave }}</span><h3>{{ r.indicadorNombre }}</h3><p>Inicio del periodo: {{ formatearFecha(r.periodoInicio) }} · versión {{ r.version }}</p></div>
+                <div class="summary-action"><span class="status-badge" :class="r.estado">{{ estadoReporte(r) }}</span><span class="summary-chevron" aria-hidden="true"></span></div>
               </summary>
               <div class="indicator-content">
+                <p v-if="r.observaciones" class="report-note"><strong>Observaciones del envío</strong><br />{{ r.observaciones }}</p>
+                <p v-if="r.motivoRevision" class="observation-note" role="status"><strong>Motivo de la observación</strong><br />{{ r.motivoRevision }}</p>
+                <dl class="submitted-values"><div v-for="v in r.variables" :key="v.id"><dt><span class="variable-code">{{ v.codigo }}</span> {{ v.descripcion }}</dt><dd>{{ r.valores[v.id] }} <span>{{ v.unidadMedida }}</span></dd></div></dl>
+                <p v-if="r.estado === 'observado' && !r.puedeCorregir" class="blocked-note">Corrección bloqueada. El plazo venció o el contexto no está habilitado; la autorización posterior al cierre sigue pendiente.</p>
+                <button v-if="r.estado === 'observado' && r.puedeCorregir && bandeja.indicadores.some(i => i.id === r.indicadorId && pendienteDeEnvio(i))" class="btn-secundario" type="button" @click="abrirCaptura(r.indicadorId)">Ir a corregir captura</button>
+                <details v-if="r.fuentes?.referencias.length" class="source-disclosure"><summary>Fuentes automáticas utilizadas</summary><FuentesAutomaticas :fuentes="r.fuentes" conservadas /></details>
+              </div>
+            </details></ListaPaginada>
+          </div>
+          <div v-if="historialConsultado" class="history-footer"><p>{{ enviosRegistrados.length }} envíos cargados</p><button v-if="cursor" class="btn-secundario" type="button" :disabled="cargandoHistorial" @click="cargarHistorial(true)">Cargar más envíos anteriores</button></div>
+        </section>
+      </template>
+    </section>
+    <div v-if="capturaSeleccionada" class="modal-backdrop" @click.self="cerrarModal">
+      <section ref="dialogo" class="capture-dialog" role="dialog" aria-modal="true" aria-labelledby="titulo-captura" tabindex="-1">
+        <header class="modal-heading"><div><p class="indicator-key">{{ capturaSeleccionada.clave }}</p><h2 id="titulo-captura">{{ capturaSeleccionada.nombre }}</h2><p>{{ capturaSeleccionada.frecuencia }} · {{ bandeja?.dependencia.nombre }}</p></div><button type="button" class="btn-secundario" aria-label="Cerrar captura" :disabled="estado(capturaSeleccionada.id).enviando" @click="cerrarModal">Cerrar</button></header>
+        <section class="documentary-info" aria-label="Ficha del indicador">
+          <p v-if="cargandoFicha" role="status">Consultando ficha del indicador…</p>
+          <div v-if="errorFicha" role="alert"><p>{{ errorFicha }}</p><button type="button" class="btn-secundario" @click="cargarFicha(capturaSeleccionada.id)">Reintentar ficha</button></div>
+          <dl v-if="fichas[capturaSeleccionada.id]"><template v-for="[campo, titulo] in [['definicion','Definición'],['objetivo','Objetivo'],['unidad','Unidad de medida'],['fuente','Fuente de información'],['desagregacion','Desagregación'],['meta','Meta'],['periodoCumplimiento','Periodo de cumplimiento']]" :key="campo"><div v-if="fichas[capturaSeleccionada.id]![campo as keyof Ficha]"><dt>{{ titulo }}</dt><dd>{{ fichas[capturaSeleccionada.id]![campo as keyof Ficha] }}</dd></div></template></dl>
+        </section>
+        <template v-for="indicador in [capturaSeleccionada]" :key="claveFormulario(indicador.id)">
+              <div class="indicator-content modal-content">
                 <p class="classification">{{ indicador.agrupacion }} / {{ indicador.familia }}</p>
                 <p class="period-reference">Periodo: <strong>{{ formatearFecha(indicador.periodoActual.inicio) }} al {{ formatearFecha(indicador.periodoActual.fin) }}</strong></p>
                 <div v-if="reporteActual(indicador.id)?.estado === 'observado'" class="observation-note" role="status">
@@ -390,64 +484,38 @@ onUnmounted(() => { ++solicitud; ++solicitudHistorial; controlador?.abort(); lim
                       </label>
                       <EvidenciasVariable v-if="variable.consolidacion === 'rectificacion'" :key="claveValor(indicador.id, variable.id)"
                         :indicador-id="indicador.id" :periodo-inicio="indicador.periodoActual.inicio" :variable-id="variable.id"
-                        :seleccion-inicial="reporteActual(indicador.id)?.evidencias?.[variable.id]" :disabled="!puedeCapturar(indicador) || estado(indicador.id).enviando || estado(indicador.id).enviado"
+                        :seleccion-inicial="evidencias[claveValor(indicador.id, variable.id)] || reporteActual(indicador.id)?.evidencias?.[variable.id]" :disabled="!puedeCapturar(indicador) || estado(indicador.id).enviando || estado(indicador.id).enviado"
                         @seleccionar="evidencias[claveValor(indicador.id, variable.id)] = $event" />
                     </div>
                     <label class="observations-field">Observaciones <span class="optional">Opcional</span><textarea v-model="observaciones[claveFormulario(indicador.id)]" rows="3" maxlength="2000" placeholder="Información adicional del reporte" /></label>
+                    <section class="pdf-temporal" aria-label="PDF opcional">
+                      <label>Seleccionar PDF de respaldo · opcional, máximo 20 MiB<input :key="claveFormulario(indicador.id) + ':pdf:' + (pdfTemporales[claveFormulario(indicador.id)]?.name ?? '')" type="file" accept="application/pdf,.pdf" @change="elegirPdf(indicador, $event)" /></label>
+                      <p>Por ahora el archivo solo se selecciona en este dispositivo: no se guarda ni se envía al servidor y no interviene en el cálculo o la validación.</p>
+                      <p v-if="pdfTemporales[claveFormulario(indicador.id)]" role="status">Seleccionado: {{ pdfTemporales[claveFormulario(indicador.id)]!.name }} <button type="button" class="btn-secundario" @click="delete pdfTemporales[claveFormulario(indicador.id)]">Quitar archivo</button></p>
+                      <p v-if="erroresPdf[claveFormulario(indicador.id)]" role="alert" class="error">{{ erroresPdf[claveFormulario(indicador.id)] }}</p>
+                    </section>
                     <p v-if="estado(indicador.id).error" class="error" role="alert">{{ estado(indicador.id).error }}</p>
                     <div class="form-footer"><p>Seguimiento validará el conjunto antes de publicar el resultado.</p><button type="submit" class="btn-principal">{{ estado(indicador.id).enviando ? 'Enviando…' : 'Enviar a Seguimiento' }}</button></div>
                   </fieldset>
                 </form>
-                <details class="source-disclosure"><summary>Consultar fuentes automáticas</summary>
+                <details v-if="indicador.tieneReferenciasFijas || reporteActual(indicador.id)?.fuentes?.referencias.length" class="source-disclosure"><summary>Consultar fuentes automáticas</summary>
                   <p>Los antecedentes y las referencias se consultan en solo lectura.</p>
                   <button type="button" class="btn-secundario" :disabled="!reportesComprobados || fuentes[claveFormulario(indicador.id)]?.cargando" @click="cargarFuentes(indicador)">{{ fuentes[claveFormulario(indicador.id)]?.cargando ? 'Consultando fuentes…' : 'Actualizar fuentes del periodo' }}</button>
                   <p v-if="fuentes[claveFormulario(indicador.id)]?.error" role="alert">{{ fuentes[claveFormulario(indicador.id)]?.error }}</p>
                   <FuentesAutomaticas v-if="reporteActual(indicador.id)?.fuentes || fuentes[claveFormulario(indicador.id)]?.datos" :fuentes="(reporteActual(indicador.id)?.fuentes || fuentes[claveFormulario(indicador.id)]?.datos)!" :conservadas="!!reporteActual(indicador.id)?.fuentes || fuentes[claveFormulario(indicador.id)]?.conservadas" />
                 </details>
               </div>
-            </details>
-          </div>
+        </template>
+      </section>
+    </div>
 
-          <details v-if="enPreparacion.length" class="preparation">
-            <summary>Próximas capturas y asignaciones sin habilitar <span class="tab-count">{{ enPreparacion.length }}</span></summary>
-            <p>Estas asignaciones todavía no permiten enviar datos. Su disponibilidad depende de la activación y del periodo autorizado.</p>
-            <article v-for="i in enPreparacion" :key="i.id" class="preparation-row">
-              <span class="indicator-key">{{ i.clave }}</span><h3>{{ i.nombre }}</h3>
-              <p>{{ !i.activo ? 'Sin activar' : i.primerPeriodo ? 'Inicio de aplicación: ' + formatearFecha(i.primerPeriodo) : 'Sin inicio registrado' }} · {{ i.frecuencia }}</p>
-              <dl><div v-for="v in i.variables" :key="v.id"><dt>{{ v.codigo }} — {{ v.descripcion }}</dt><dd>{{ v.unidadMedida }} · {{ v.tipoDato === 'entero' ? 'Entero' : 'Decimal' }}</dd></div></dl>
-            </article>
-          </details>
-        </section>
-
-        <section v-show="pestana === 'anteriores'" id="captura-panel-anteriores" role="tabpanel" aria-labelledby="captura-tab-anteriores" tabindex="0" class="tab-panel" :aria-busy="cargandoHistorial">
-          <div class="panel-heading"><h2>Registro de envíos</h2><p>Consulta las entregas de tu dependencia, incluidas las del periodo actual. Abre un envío para ver sus cifras y observaciones.</p></div>
-          <div v-if="errorHistorial" class="message error" role="alert"><p>{{ errorHistorial }}</p><button class="btn-secundario" type="button" :disabled="cargandoHistorial" @click="cargarHistorial()">Reintentar historial</button></div>
-          <p v-if="cargandoHistorial" role="status" class="result-count">Consultando envíos anteriores…</p>
-          <p v-else-if="historialConsultado && !enviosRegistrados.length && !errorHistorial" class="empty-state">Todavía no has realizado envíos.</p>
-          <div class="indicator-list">
-            <details v-for="r in enviosRegistrados" :key="r.id" name="captura-historial" class="indicator-card history-card">
-              <summary class="indicator-summary">
-                <div class="indicator-title"><span class="indicator-key">{{ r.indicadorClave }}</span><h3>{{ r.indicadorNombre }}</h3><p>Inicio del periodo: {{ formatearFecha(r.periodoInicio) }} · versión {{ r.version }}</p></div>
-                <div class="summary-action"><span class="status-badge" :class="r.estado">{{ estadoReporte(r) }}</span><span class="summary-chevron" aria-hidden="true"></span></div>
-              </summary>
-              <div class="indicator-content">
-                <p v-if="r.observaciones" class="report-note"><strong>Observaciones del envío</strong><br />{{ r.observaciones }}</p>
-                <p v-if="r.motivoRevision" class="observation-note" role="status"><strong>Motivo de la observación</strong><br />{{ r.motivoRevision }}</p>
-                <dl class="submitted-values"><div v-for="v in r.variables" :key="v.id"><dt><span class="variable-code">{{ v.codigo }}</span> {{ v.descripcion }}</dt><dd>{{ r.valores[v.id] }} <span>{{ v.unidadMedida }}</span></dd></div></dl>
-                <p v-if="r.estado === 'observado' && !r.puedeCorregir" class="blocked-note">Corrección bloqueada. El plazo venció o el contexto no está habilitado; la autorización posterior al cierre sigue pendiente.</p>
-                <button v-if="r.estado === 'observado' && r.puedeCorregir && bandeja.indicadores.some(i => i.id === r.indicadorId && pendienteDeEnvio(i))" class="btn-secundario" type="button" @click="abrirCaptura(r.indicadorId)">Ir a corregir captura</button>
-                <details v-if="r.fuentes" class="source-disclosure"><summary>Fuentes automáticas utilizadas</summary><FuentesAutomaticas :fuentes="r.fuentes" conservadas /></details>
-              </div>
-            </details>
-          </div>
-          <div v-if="historialConsultado" class="history-footer"><p>{{ enviosRegistrados.length }} envíos cargados</p><button v-if="cursor" class="btn-secundario" type="button" :disabled="cargandoHistorial" @click="cargarHistorial(true)">Cargar más envíos anteriores</button></div>
-        </section>
-      </template>
-    </section>
   </div>
 </template>
 
 <style scoped>
+.capture-row{width:100%;font:inherit;text-align:left;color:inherit;background:var(--siip-surface)}.open-label{font-size:13px;color:var(--siip-action)}
+.modal-backdrop{position:fixed;inset:0;z-index:1000;background:#18222b88;display:flex;align-items:center;justify-content:center;padding:24px}.capture-dialog{width:min(900px,100%);max-height:calc(100dvh - 48px);overflow-y:auto;background:var(--siip-surface);border-radius:var(--siip-radius-modal);box-shadow:0 20px 70px #0003;overflow-wrap:anywhere}.modal-heading{position:sticky;top:0;z-index:1;background:var(--siip-surface);display:flex;align-items:flex-start;justify-content:space-between;gap:24px;padding:24px;border-bottom:1px solid var(--siip-line)}.modal-heading>button{flex-shrink:0;white-space:nowrap}.modal-heading p{margin:4px 0;font-size:14px}.documentary-info{padding:20px 24px}.documentary-info dl{display:grid;grid-template-columns:1fr 1fr;gap:16px}.documentary-info dt{font-size:13px;font-weight:650}.documentary-info dd{font-size:14px;line-height:1.6;margin:4px 0 0;color:var(--siip-muted)}.documentary-info dl>div:nth-child(-n+2){grid-column:1/-1}.pdf-temporal{margin-top:20px;border:1px solid var(--siip-line);border-radius:var(--siip-radius-control);padding:16px}.pdf-temporal label{display:grid;gap:8px;font-size:14px}.pdf-temporal p{font-size:13px;color:var(--siip-muted)}.pdf-temporal input{max-width:100%}.modal-content{border-top:0}
+@media(max-width:700px){.modal-backdrop{padding:8px}.capture-dialog{max-height:calc(100dvh - 16px)}.modal-heading{padding:16px;gap:12px}.documentary-info{padding:16px}.documentary-info dl{grid-template-columns:1fr}.modal-heading h2{font-size:17px}}
 .capture-page { max-width: 1240px; margin: 0 auto; color: var(--siip-ink); padding-bottom: 32px; overflow-wrap: anywhere; }
 .page-heading, .dependency-summary, .form-footer, .history-footer, .send-confirmation { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
 .page-heading { margin-bottom: 24px; align-items: flex-start; }

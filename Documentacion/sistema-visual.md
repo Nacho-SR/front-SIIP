@@ -94,3 +94,44 @@ observaciones sobre estructura de página comercial que no se aplicaron a esta
 pantalla operativa. Su comprobador independiente de layout falló internamente;
 no se declara PASS. Informe, resultados y capturas en
 `../QA-captura-tabs-2026-12-08/reporte.md`.
+
+## Paginación y captura en modal — 09/12/2026
+
+Por petición del usuario se añade paginación de **5, 10 o 15 registros** en todas
+las tablas existentes, incluidas las de Administración, Consulta, Revisión,
+preparación de activaciones, antecedentes, referencias fijas y justificaciones.
+`ListaPaginada.vue` comparte selección de tamaño, rango visible y navegación
+Anterior/Siguiente. Filtrar o actualizar la colección vuelve a la primera página;
+cambiar de página no altera datos ni permisos. En listados con cursor se paginan
+los registros descargados; se conserva la acción existente de cargar más desde API.
+Captura aplica el mismo control en pendientes, historial y preparación.
+
+Al pulsar un indicador disponible se abre un modal con su ficha documental y el
+formulario de las variables propias. La ficha procede de la API autorizada de
+Consulta; muestra definición, objetivo, unidad, fuente, desagregación, meta y periodo
+de cumplimiento cuando existen. No muestra algoritmo ni método de cálculo.
+La carga documental puede reintentarse sin perder lo escrito. Se reutiliza el
+control compartido de foco: Escape, recorrido con Tab, bloqueo del desplazamiento
+de fondo y retorno al elemento que abrió el modal. El encabezado conserva el botón
+de cierre al desplazarse; durante el envío no permite cerrar el modal.
+
+La bandeja incorpora únicamente el booleano `tieneReferenciasFijas`, derivado de
+los operandos de la regla activa. No expone la regla ni variables ajenas. El bloque
+«Consultar fuentes automáticas» se muestra si hay referencias fijas; sus valores
+permanecen en solo lectura. La API de fuentes mantiene sus controles habituales.
+
+El usuario confirmó que el PDF será **temporal y sin almacenamiento** por ahora:
+se puede seleccionar un archivo PDF con contenido de hasta 20 MiB, se comprueba
+su cabecera y se muestra el nombre, con opción de retirarlo. El archivo se conserva
+en memoria al cerrar/reabrir el formulario y se descarta al salir, cambiar de sesión
+o completar el envío. No forma parte del cuerpo HTTP del reporte, no se guarda en
+BD/R2 y no afecta al cálculo, al botón de enviar ni a la validación. La interfaz
+advierte esta condición. Esto no sustituye los PDF de rectificación o justificación
+que ya tienen sus propios requisitos; no se han eliminado esos controles.
+
+Comprobación: 108 pruebas del frontend y 8 de bandeja backend aprobadas, compilación
+y tipos comprobados. Chrome con datos sintéticos verificó 5/10/15, cambio de página,
+reinicio por filtro, ficha sin método, fuentes condicionales, foco/Escape, conservación
+de cifras/archivo y ausencia de subida. Inspección a 390 y 1440 px reales, sin
+desbordamiento horizontal. Evidencias: `../QA-captura-modal-2026-12-09/`.
+No se consultó PostgreSQL, no se modificaron datos ni se configuró R2.

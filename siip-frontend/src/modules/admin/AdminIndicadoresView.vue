@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListaPaginada from '../../components/ListaPaginada.vue';
 import { computed, onMounted, ref } from 'vue';
 import axios from 'axios';
 import { useRouter } from 'vue-router';
@@ -389,7 +390,7 @@ onMounted(() => {
     <div v-else>
     <p class="tabla-ayuda">Desplaza la tabla hacia los lados para ver todas las columnas y acciones.</p>
     <div class="tabla-scroll" tabindex="0" role="region" aria-label="Tabla de indicadores; desplazamiento horizontal disponible">
-      <table>
+      <ListaPaginada :elementos="filtrados" v-slot="{ filas }"><table>
         <thead>
           <tr>
             <th>Clave</th>
@@ -404,7 +405,7 @@ onMounted(() => {
 
         <tbody>
           <tr
-            v-for="indicador in filtrados"
+            v-for="indicador in filas"
             :key="indicador.id"
           >
 
@@ -588,7 +589,7 @@ onMounted(() => {
           </tr>
 
         </tbody>
-      </table>
+      </table></ListaPaginada>
     </div>
     </div>
 

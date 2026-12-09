@@ -1,5 +1,6 @@
 
 <script setup lang="ts">
+import ListaPaginada from '../../components/ListaPaginada.vue';
 import {
   computed,
   onMounted,
@@ -864,7 +865,7 @@ function etiquetaSemaforo(
           v-if="grupo.expandido"
           class="tabla-contenedor"
         >
-          <table>
+          <ListaPaginada :elementos="grupo.indicadores" v-slot="{ filas }"><table>
             <thead>
               <tr>
                 <th>Clave</th>
@@ -881,7 +882,7 @@ function etiquetaSemaforo(
 
             <tbody>
               <tr
-                v-for="ind in grupo.indicadores"
+                v-for="ind in filas"
                 :key="ind.clave"
               >
                 <td class="clave">
@@ -962,7 +963,7 @@ function etiquetaSemaforo(
                 </td>
               </tr>
             </tbody>
-          </table>
+          </table></ListaPaginada>
         </div>
       </article>
 

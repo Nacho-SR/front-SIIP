@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListaPaginada from '../../components/ListaPaginada.vue';
 import {computed,onBeforeUnmount,reactive,ref,watch} from 'vue';
 import axios from 'axios';
 import api from '../../core/api';
@@ -51,7 +52,7 @@ onBeforeUnmount(()=>{++solicitud;});
   <p class="nota">La recepción acepta un PDF por dependencia y versión, hasta 20 MiB. Se conserva el historial. Una justificación no permite completar cifras fuera de plazo ni cambia el gris.</p>
   <p v-if="error" role="alert" class="error">{{ error }}</p><p v-if="mensaje" role="status">{{ mensaje }}</p><p v-if="cargando" role="status">Consultando cierres…</p>
   <p v-if="!cargando&&!cierres.length&&!error">No hay incumplimientos registrados para tu perfil.</p>
-  <div class="tabla-scroll" v-if="cierres.length"><table><thead><tr><th>Indicador</th><th>Periodo cerrado</th><th>Estado</th><th>Acciones</th></tr></thead><tbody><tr v-for="c in cierres" :key="c.id"><td>{{ c.clave }}<br />{{ c.nombre }}</td><td>{{ c.periodoInicio }} a {{ c.periodoFin }}</td><td>Gris · captura incompleta</td><td><button class="btn-secundario" :disabled="ocupado||cargando" @click="abrir(c.id)">Ver justificación</button></td></tr></tbody></table></div>
+  <div class="tabla-scroll" v-if="cierres.length"><ListaPaginada :elementos="cierres" v-slot="{ filas }"><table><thead><tr><th>Indicador</th><th>Periodo cerrado</th><th>Estado</th><th>Acciones</th></tr></thead><tbody><tr v-for="c in filas" :key="c.id"><td>{{ c.clave }}<br />{{ c.nombre }}</td><td>{{ c.periodoInicio }} a {{ c.periodoFin }}</td><td>Gris · captura incompleta</td><td><button class="btn-secundario" :disabled="ocupado||cargando" @click="abrir(c.id)">Ver justificación</button></td></tr></tbody></table></ListaPaginada></div>
   <button v-if="cursor" class="btn-secundario" :disabled="ocupado||cargando" @click="cargar(true)">Cargar más cierres</button>
   <article v-if="seleccion" class="detalle"><h3>{{ seleccion.clave }} · {{ seleccion.nombre }}</h3><p>{{ seleccion.periodoInicio }} a {{ seleccion.periodoFin }} · Se conserva el gris.</p>
    <p v-if="!seleccion.almacenamientoDisponible" role="status" class="nota">La carga y descarga de archivos estará disponible al configurar el bucket privado de Cloudflare R2.</p>

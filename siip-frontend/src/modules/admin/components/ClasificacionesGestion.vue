@@ -1,5 +1,6 @@
 
 <script setup lang="ts">
+import ListaPaginada from '../../../components/ListaPaginada.vue';
 import {
   computed,
   onMounted,
@@ -683,7 +684,7 @@ onMounted(() => {
       class="tabla-scroll"
       tabindex="0" role="region" aria-label="Tabla de clasificaciones; desplazamiento horizontal disponible"
     >
-      <table>
+      <ListaPaginada :elementos="filtrados" v-slot="{ filas }"><table>
         <thead>
           <tr>
             <th>Código</th>
@@ -700,7 +701,7 @@ onMounted(() => {
 
         <tbody>
           <tr
-            v-for="registro in filtrados"
+            v-for="registro in filas"
             :key="registro.id"
           >
             <td>
@@ -839,7 +840,7 @@ onMounted(() => {
             </td>
           </tr>
         </tbody>
-      </table>
+      </table></ListaPaginada>
     </div>
 
     <!-- =====================================

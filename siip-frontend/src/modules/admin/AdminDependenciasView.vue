@@ -1,5 +1,6 @@
 
 <script setup lang="ts">
+import ListaPaginada from '../../components/ListaPaginada.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
 import axios from 'axios';
 import api from '../../core/api';
@@ -551,7 +552,7 @@ onMounted(() => {
           class="tabla-scroll tabla-dependencias"
           tabindex="0" role="region" aria-label="Tabla de dependencias; desplazamiento horizontal disponible"
         >
-          <table>
+          <ListaPaginada :elementos="dependenciasFiltradas" v-slot="{ filas }"><table>
             <caption class="nota">
               Dependencias institucionales
             </caption>
@@ -567,7 +568,7 @@ onMounted(() => {
 
             <tbody>
               <tr
-                v-for="dependency in dependenciasFiltradas"
+                v-for="dependency in filas"
                 :key="dependency.id"
               >
                 <td>
@@ -688,7 +689,7 @@ onMounted(() => {
                 </td>
               </tr>
             </tbody>
-          </table>
+          </table></ListaPaginada>
         </div>
       </div>
     </section>

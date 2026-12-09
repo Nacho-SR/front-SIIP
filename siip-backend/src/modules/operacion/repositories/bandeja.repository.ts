@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { operandosCalculo } from '../../indicadores/schemas/regla-configurable.schema.js';
 import { HttpError } from '../../../shared/http-error.js';
 import type { BandejaCaptura, IndicadorAsignado, VariableAsignada } from '../schemas/bandeja.schema.js';
 import { fechaMexico, periodoNatural, ZONA_HORARIA } from '../../indicadores/services/periodos.service.js';
@@ -54,6 +55,7 @@ export function createBandejaRepository(pool: Pool, clock = () => new Date()): B
             indicador = { id: row.indicadorId, clave: row.clave, nombre: row.nombre,
               agrupacion: row.agrupacion, familia: row.familia, frecuencia: row.frecuencia,
               activo: row.activo, primerPeriodo: row.primerPeriodo,
+              tieneReferenciasFijas: row.regla?.tipo === 'configurable' && Object.values(operandosCalculo(row.regla.calculo)).some(o => o.origen === 'referencia'),
               periodoActual: periodoNatural(fechaServidor, row.frecuencia), variables: [] };
             indicadores.set(indicador.id, indicador);
           }

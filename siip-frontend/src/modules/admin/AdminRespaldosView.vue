@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListaPaginada from '../../components/ListaPaginada.vue';
 import { computed, ref } from 'vue';
 
 // ============================================
@@ -548,7 +549,7 @@ const descargasHabilitadas = false;
         v-else
         class="tabla-scroll"
       >
-        <table>
+        <ListaPaginada :elementos="respaldos" v-slot="{ filas }"><table>
           <thead>
             <tr>
               <th>Paquete</th>
@@ -560,7 +561,7 @@ const descargasHabilitadas = false;
 
           <tbody>
             <tr
-              v-for="respaldo in respaldos"
+              v-for="respaldo in filas"
               :key="respaldo.id"
             >
               <td>
@@ -580,7 +581,7 @@ const descargasHabilitadas = false;
               </td>
             </tr>
           </tbody>
-        </table>
+        </table></ListaPaginada>
       </div>
 
       <!-- DESCARGA FUTURA -->

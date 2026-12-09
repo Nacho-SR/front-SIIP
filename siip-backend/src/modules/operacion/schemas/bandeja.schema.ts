@@ -10,6 +10,7 @@ export const variableOperativaSchema=variableAsignadaSchema.extend({consolidacio
 export const indicadorAsignadoSchema = z.object({
   id: idSchema, clave: z.string(), nombre: z.string(), agrupacion: z.string(), familia: z.string(),
   frecuencia: z.enum(['Mensual', 'Trimestral', 'Semestral', 'Anual']),
+  tieneReferenciasFijas: z.boolean().optional(),
   activo: z.boolean(), primerPeriodo: z.iso.date().nullable(),
   periodoActual: z.object({ inicio: z.iso.date(), fin: z.iso.date() }),
   variables: z.array(variableOperativaSchema).min(1),

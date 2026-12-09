@@ -1,5 +1,6 @@
 
 <script setup lang="ts">
+import ListaPaginada from '../../components/ListaPaginada.vue';
 import {
   computed,
   onMounted,
@@ -513,7 +514,7 @@ onMounted(() => {
         <h2>Valores reportados</h2>
 
         <div class="table-wrapper">
-          <table>
+          <ListaPaginada :elementos="Object.entries(reporte.valores)" v-slot="{ filas }"><table>
             <thead>
               <tr>
                 <th>Identificador de variable</th>
@@ -523,7 +524,7 @@ onMounted(() => {
 
             <tbody>
               <tr
-                v-for="(valor, variableId) in reporte.valores"
+                v-for="[variableId, valor] in filas"
                 :key="variableId"
               >
                 <td>{{ variableId }}</td>
@@ -533,7 +534,7 @@ onMounted(() => {
                 </td>
               </tr>
             </tbody>
-          </table>
+          </table></ListaPaginada>
         </div>
 
         <h3>Observaciones de Captura</h3>

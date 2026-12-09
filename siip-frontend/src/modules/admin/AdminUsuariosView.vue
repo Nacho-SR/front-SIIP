@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListaPaginada from '../../components/ListaPaginada.vue';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import axios from 'axios';
 import { useRoute } from 'vue-router';
@@ -297,7 +298,7 @@ onMounted(async () => {
       </div>
 
       <div v-if="!loadingUsers && !usersError" class="tabla-scroll" tabindex="0" role="region" aria-label="Tabla de usuarios; desplazamiento horizontal disponible">
-        <table>
+        <ListaPaginada :elementos="usuariosFiltrados" v-slot="{ filas }"><table>
           <thead>
             <tr>
               <th>Nombre</th><th>Correo electrónico</th><th>Dependencia</th>
@@ -305,7 +306,7 @@ onMounted(async () => {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="usuario in usuariosFiltrados" :key="usuario.id">
+            <tr v-for="usuario in filas" :key="usuario.id">
               <td class="nombre-usuario"><strong>{{ usuario.nombre }}</strong></td>
               <td class="correo-usuario">{{ usuario.correo }}</td>
               <td class="dependencia-usuario">
@@ -356,7 +357,7 @@ onMounted(async () => {
               <td colspan="6" class="vacio">{{ users.length ? 'No hay usuarios que coincidan con los filtros.' : 'No hay usuarios registrados.' }}</td>
             </tr>
           </tbody>
-        </table>
+        </table></ListaPaginada>
       </div>
     </section>
 

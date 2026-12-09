@@ -6,7 +6,7 @@ import { renderToString } from 'vue/server-renderer';
 import { createPinia, setActivePinia } from 'pinia';
 import { createServer } from 'vite';
 
-let vite, CaptureView, FuentesAutomaticas, api, router, useAuthStore;
+let vite, CaptureView, FuentesAutomaticas, ListaPaginada, api, router, useAuthStore;
 before(async () => {
   vite = await createServer({ server: { middlewareMode: true, watch: null, hmr: false, ws: false }, appType: 'custom',
     plugins: [{ name: 'memory-history', transform(code, id) {
@@ -14,6 +14,7 @@ before(async () => {
     } }],
   });
   ({ default: CaptureView } = await vite.ssrLoadModule('/src/modules/capture/CaptureView.vue'));
+  ({ default: ListaPaginada } = await vite.ssrLoadModule('/src/components/ListaPaginada.vue'));
   ({ default: FuentesAutomaticas } = await vite.ssrLoadModule('/src/components/FuentesAutomaticas.vue'));
   ({ default: api } = await vite.ssrLoadModule('/src/core/api.ts'));
   ({ default: router } = await vite.ssrLoadModule('/src/router/index.ts'));
@@ -180,4 +181,39 @@ test('fuentes del periodo rechaza respuestas atrasadas al cambiar la sesión y n
  const pending=state.cargarFuentes(i);await setImmediate();
  useAuthStore().user=null;state.limpiarFormulario();resolve({indicadorId:i.id,periodoInicio:i.periodoActual.inicio,referencias:[],antecedentes:[],historial:[],conservadas:false});await pending;
  assert.deepEqual(Object.keys(state.fuentes),[]);
+});
+
+test('paginación común muestra 5, 10 o 15 registros y limita la última página',async()=>{
+  const elementos=Array.from({length:23},(_,i)=>i+1);
+  for (const [limite,pagina,esperados] of [[5,1,[1,2,3,4,5]],[10,2,[11,12,13,14,15,16,17,18,19,20]],[15,2,[16,17,18,19,20,21,22,23]]]) {
+    let state; const app=createSSRApp(ListaPaginada,{elementos});
+    app.mixin({created(){if(!this.$parent){state=this.$.setupState;state.limite=limite;state.pagina=pagina;}}});
+    const html=await renderToString(app);
+    assert.deepEqual(state.filas,esperados);assert.match(html,/Registros por página/);
+    assert.equal(state.paginas,Math.ceil(23/limite));
+  }
+});
+
+test('el modal de captura muestra ficha sin método y oculta las fuentes cuando no usa variables fijas',async()=>{
+  for(const tieneReferenciasFijas of [false,true]){
+    const {html}=await render(s=>{s.bandeja={...vigente,indicadores:[{...vigente.indicadores[0],tieneReferenciasFijas}]};s.cargando=false;s.reportesComprobados=true;s.indicadorAbierto=indicador.id;s.fichas={[indicador.id]:{id:indicador.id,definicion:'Definición comprobada',objetivo:'Objetivo comprobado',unidad:'%',fuente:'Fuente institucional',algoritmo:'FORMULA_QUE_NO_SE_MUESTRA'}};});
+    assert.match(html,/role="dialog"/);assert.match(html,/Definición comprobada/);assert.match(html,/Objetivo comprobado/);assert.match(html,/type="file"/);
+    assert.doesNotMatch(html,/FORMULA_QUE_NO_SE_MUESTRA/);
+    assert.equal(html.includes('Consultar fuentes automáticas'),tieneReferenciasFijas);
+  }
+});
+
+test('cerrar y abrir el formulario conserva cifras y PDF temporal, que nunca se envía al servidor',async()=>{
+  const {state}=await render(s=>{s.bandeja=vigente;s.cargando=false;s.reportesComprobados=true;});
+  api.defaults.adapter=async c=>response(c,{indicadores:[{id:indicador.id,definicion:'Ficha'}]});
+  await state.abrirCaptura(indicador.id);
+  const key=state.claveFormulario(indicador.id);state.valores[state.claveValor(indicador.id,variable.id)]='42';
+  const file=new File(['%PDF-1.7\nprueba local'],'prueba.pdf',{type:'application/pdf'});
+  await state.elegirPdf(vigente.indicadores[0],{target:{files:[file],value:'prueba.pdf'}});
+  state.cerrarModal();await state.abrirCaptura(indicador.id);
+  assert.equal(state.valores[state.claveValor(indicador.id,variable.id)],'42');assert.equal(state.pdfTemporales[key].name,'prueba.pdf');
+  let posted;api.defaults.adapter=async c=>{posted=JSON.parse(c.data);return response(c,envio({estado:'enviado',puedeCorregir:false,version:1,mensaje:'Confirmado'}));};
+  await state.enviarReporte(vigente.indicadores[0]);
+  assert.deepEqual(posted.valores,{[variable.id]:'42'});assert.equal(posted.pdf,undefined);assert.equal(JSON.stringify(posted).includes('prueba.pdf'),false);
+  assert.equal(state.estado(indicador.id).error,'');assert.equal(state.indicadorAbierto,null);
 });

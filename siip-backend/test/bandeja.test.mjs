@@ -126,6 +126,17 @@ test('repositorio distingue bandeja vacía, dependencia no disponible y esquema 
   await assert.rejects(createBandejaRepository({ async query() { throw original; } }).find('1'), error => error === original);
 });
 
+test('la bandeja indica referencias fijas sin exponer la regla ni convertirlas en captura manual', async () => {
+  for (const origen of ['referencia', 'periodica']) {
+    const regla = {tipo:'configurable',calculo:{tipo:'cociente',numerador:{origen:'periodica',variableId:variable.id},denominador:origen==='referencia'?{origen,clave:'POBLACION'}:{origen,variableId:variable.id},factor:'100'},semaforo:{tipo:'bandas',sentido:'ascendente',amarillo:'75',verde:'90',incluyeAmarillo:true,incluyeVerde:true}};
+    const repo = createBandejaRepository({async query(sql) { return {rows:sql.includes('FROM dependencias WHERE')?[dependencia]:[{...indicador,...variable,indicadorId:indicador.id,variableId:variable.id,regla}]}; }},clock);
+    const result=await repo.find(dependencia.id);
+    assert.equal(result.indicadores[0].tieneReferenciasFijas,origen==='referencia');
+    assert.equal(result.indicadores[0].regla,undefined);
+    assert.equal(result.indicadores[0].variables.length,1);
+  }
+});
+
 test('la bandeja toma una sola fecha local del servidor para todas las frecuencias, sin habilitar capturas', async () => {
   const row = { ...indicador, ...variable, indicadorId: indicador.id, variableId: variable.id };
   const esperados = {

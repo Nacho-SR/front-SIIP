@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListaPaginada from '../../components/ListaPaginada.vue';
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import axios from 'axios';
 import api from '../../core/api';
@@ -124,9 +125,9 @@ onBeforeUnmount(() => { ++secuencia; });
         <section v-if="seleccionada" aria-labelledby="titulo-historial">
           <h3 id="titulo-historial">Historial de valores</h3>
           <p>Últimas {{ seleccionada.valores.length }} de {{ seleccionada.ultimaVersion.version }} versiones. La última registrada puede tener una vigencia futura.</p>
-          <div class="tabla-scroll"><table><thead><tr><th>Versión</th><th>Valor</th><th>Vigente desde</th><th>Fuente</th><th>Autorización</th></tr></thead>
-            <tbody><tr v-for="v in seleccionada.valores" :key="v.id"><td>{{ v.version }}</td><td>{{ v.valor }} {{ seleccionada.unidadMedida }}</td><td>{{ v.vigenteDesde }}</td><td class="fuente">{{ v.fuente }}</td><td>Administrador #{{ v.autorizadoPor }}<br />{{ new Date(v.autorizadoEn).toLocaleString('es-MX', { timeZone: 'America/Mexico_City' }) }}</td></tr></tbody>
-          </table></div>
+          <div class="tabla-scroll"><ListaPaginada :elementos="seleccionada.valores" v-slot="{ filas }"><table><thead><tr><th>Versión</th><th>Valor</th><th>Vigente desde</th><th>Fuente</th><th>Autorización</th></tr></thead>
+            <tbody><tr v-for="v in filas" :key="v.id"><td>{{ v.version }}</td><td>{{ v.valor }} {{ seleccionada.unidadMedida }}</td><td>{{ v.vigenteDesde }}</td><td class="fuente">{{ v.fuente }}</td><td>Administrador #{{ v.autorizadoPor }}<br />{{ new Date(v.autorizadoEn).toLocaleString('es-MX', { timeZone: 'America/Mexico_City' }) }}</td></tr></tbody>
+          </table></ListaPaginada></div>
         </section>
       </div>
     </div>

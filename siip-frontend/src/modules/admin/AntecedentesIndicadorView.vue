@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListaPaginada from '../../components/ListaPaginada.vue';
 import {computed,onBeforeUnmount,reactive,ref,watch} from 'vue';
 import {useRoute} from 'vue-router';
 import axios from 'axios';
@@ -60,9 +61,9 @@ watch(identidad,()=>{cargando.value=false;guardando.value=false;void cargar();},
    <button class="btn-principal" type="submit" :disabled="!metodo||!unidad">{{ guardando?'Guardando…':'Registrar y autorizar antecedente' }}</button>
   </fieldset></form>
   <p v-else-if="comprobado">Guarda primero una metodología en Cálculo y semáforo para registrar sus antecedentes.</p>
-  <div v-if="registros.length" class="tabla-scroll"><table><thead><tr><th>Metodología / origen</th><th>Periodo</th><th>Versión</th><th>Valor</th><th>Fuente</th><th>Autorización</th></tr></thead><tbody>
-   <tr v-for="a in registros" :key="a.id"><td>{{ a.metodologiaId }} · {{ a.variableId?'Variable '+a.variableId:'Resultado' }}</td><td>{{ a.periodoInicio }}</td><td>{{ a.version }}</td><td>{{ a.valor }} {{ a.unidadMedida }}</td><td>{{ a.fuente }}</td><td>Administrador #{{ a.autorizadoPor }}<br />{{ new Date(a.autorizadoEn).toLocaleString('es-MX',{timeZone:'America/Mexico_City'}) }}</td></tr>
-  </tbody></table></div>
+  <div v-if="registros.length" class="tabla-scroll"><ListaPaginada :elementos="registros" v-slot="{ filas }"><table><thead><tr><th>Metodología / origen</th><th>Periodo</th><th>Versión</th><th>Valor</th><th>Fuente</th><th>Autorización</th></tr></thead><tbody>
+   <tr v-for="a in filas" :key="a.id"><td>{{ a.metodologiaId }} · {{ a.variableId?'Variable '+a.variableId:'Resultado' }}</td><td>{{ a.periodoInicio }}</td><td>{{ a.version }}</td><td>{{ a.valor }} {{ a.unidadMedida }}</td><td>{{ a.fuente }}</td><td>Administrador #{{ a.autorizadoPor }}<br />{{ new Date(a.autorizadoEn).toLocaleString('es-MX',{timeZone:'America/Mexico_City'}) }}</td></tr>
+  </tbody></table></ListaPaginada></div>
  </section>
 </template>
 <style scoped>

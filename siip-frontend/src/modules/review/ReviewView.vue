@@ -1,5 +1,6 @@
 
 <script setup lang="ts">
+import ListaPaginada from '../../components/ListaPaginada.vue';
 import {
   computed,
   onMounted,
@@ -173,7 +174,7 @@ onMounted(() => {
       </div>
 
       <div class="table-wrapper" tabindex="0" role="region" aria-label="Reportes pendientes de revisión">
-        <table>
+        <ListaPaginada :elementos="reportesFiltrados" v-slot="{ filas }"><table>
           <thead>
             <tr>
               <th>Folio</th>
@@ -188,7 +189,7 @@ onMounted(() => {
 
           <tbody>
             <tr
-              v-for="reporte in reportesFiltrados"
+              v-for="reporte in filas"
               :key="reporte.id"
             >
               <td class="folio">
@@ -249,7 +250,7 @@ onMounted(() => {
               </td>
             </tr>
           </tbody>
-        </table>
+        </table></ListaPaginada>
       </div>
       <button v-if="cursor" type="button" class="btn-secundario" :disabled="cargando" @click="cargarExpedientes(true)">Cargar más reportes pendientes</button>
     </section>

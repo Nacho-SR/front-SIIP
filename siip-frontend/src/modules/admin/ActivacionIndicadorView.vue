@@ -1,5 +1,6 @@
 
 <script setup lang="ts">
+import ListaPaginada from '../../components/ListaPaginada.vue';
 import {
   computed,
   onMounted,
@@ -714,7 +715,7 @@ onUnmounted(() => {
             role="region"
             aria-label="Variables registradas y dependencias responsables"
           >
-            <table>
+            <ListaPaginada :elementos="variables" v-slot="{ filas }"><table>
               <thead>
                 <tr>
                   <th>Código</th>
@@ -728,7 +729,7 @@ onUnmounted(() => {
 
               <tbody>
                 <tr
-                  v-for="variable in variables"
+                  v-for="variable in filas"
                   :key="variable.id"
                 >
                   <td>{{ variable.codigo }}</td>
@@ -765,7 +766,7 @@ onUnmounted(() => {
                   </td>
                 </tr>
               </tbody>
-            </table>
+            </table></ListaPaginada>
           </div>
         </details>
       </section>
