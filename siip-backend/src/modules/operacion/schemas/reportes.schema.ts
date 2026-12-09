@@ -16,5 +16,6 @@ export const revisionReporteSchema = z.strictObject({
     .refine(v => v.decision !== 'aprobar' || Object.keys(v.versionesConjunto).length > 0, { path: ['versionesConjunto'], message: 'Comprueba las versiones de todas las aportaciones antes de validar.' });
 export const reporteParamsSchema = z.strictObject({ id: idSchema });
 export const paginaReportesSchema = z.strictObject({ cursor: idSchema.optional() });
+export const bandejaRevisionSchema = paginaReportesSchema.extend({ estado: z.enum(['enviado', 'observado', 'aprobado', 'todos']).default('enviado') });
 export const reportesPropiosSchema = paginaReportesSchema.extend({ periodo: z.enum(['actual', 'anteriores']).default('actual') });
 export const resultadosQuerySchema = z.strictObject({ corte: z.string().regex(/^(?:19|[2-9]\d)\d{2}-(?:0[1-9]|1[0-2])$/).optional() });

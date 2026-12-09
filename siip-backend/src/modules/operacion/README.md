@@ -1,5 +1,25 @@
 # Operación
 
+## Observaciones e historial de Revisión — 09/12/2026
+
+`observaciones` pertenece a Captura; `motivo_revision` pertenece a Revisión.
+Observar o validar no actualiza el comentario de Captura. Reenviar limpia el motivo
+vigente de Revisión, pero sus decisiones anteriores permanecen en la auditoría.
+
+GET `/api/v1/operacion/reportes/:id/revisiones?cursor=ID` proyecta únicamente las
+decisiones observar/aprobar de `auditoria_reportes`: motivo, fecha, autor y versiones
+revisada/resultante. Orden descendente, 50 registros y cursor por ID. Captura solo
+puede consultar envíos de su dependencia; Revisión tiene lectura global. No permite
+Consulta/Administrador ni expone snapshots, cifras, fuentes o credenciales. El nombre
+del autor se obtiene del catálogo actual de usuarios; si no existe, aparece su ID.
+No genera decisiones nuevas ni requiere una migración.
+
+La bandeja de Seguimiento admite `estado=enviado|observado|aprobado|todos`, con
+`enviado` como predeterminado. Permite volver a abrir expedientes resueltos para
+consultar su historial sin habilitar nuevamente sus acciones. El cliente muestra
+el historial bajo demanda, con paginación de 5/10/15 y reintento; una nueva decisión
+actualiza el historial abierto sin mezclarla con el formulario de Captura.
+
 ## Cuatro pendientes integrados — 08/12/2026
 
 Acumulación con intervalo/bloque y modo por entrada; consolidación entre dependencias por suma o rectificación de duplicados con evidencia de Revisión; antecedentes iniciales autorizados de variables/resultados; cierres idempotentes y justificación PDF privada versionada que conserva el gris. SQL 015 probado y aplicado con autorización solo en SIIP local/public, sin cambiar cifras ni configuraciones previas. R2 no tiene bucket todavía; la carga real queda deshabilitada, sin respaldo local alternativo. [Guía, reglas, permisos, preparación de R2 y evidencia](../../../../Documentacion/operacion-completa-2026-12-08.md). Este corte sustituye esos bloqueos técnicos en los apartados históricos siguientes.

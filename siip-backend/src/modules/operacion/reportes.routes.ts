@@ -9,7 +9,7 @@ import { leerMetodologias } from '../indicadores/repositories/metodologia.reposi
 import { contextoMetodologiaSchema, type Metodologia } from '../indicadores/schemas/metodologia.schema.js';
 import { inicioPeriodoValido, type Frecuencia } from '../indicadores/services/periodos.service.js';
 import { calcularConjunto, plazoReporte } from './services/reportes-calculo.service.js';
-import { enviarReporteSchema, revisionReporteSchema, reporteParamsSchema, paginaReportesSchema, reportesPropiosSchema, resultadosQuerySchema } from './schemas/reportes.schema.js';
+import { enviarReporteSchema, revisionReporteSchema, reporteParamsSchema, paginaReportesSchema, reportesPropiosSchema, resultadosQuerySchema, bandejaRevisionSchema } from './schemas/reportes.schema.js';
 import { idsPeriodicos } from '../indicadores/services/metodologia-configurable.service.js';
 import { comprobarFuentes, resolverFuentes, fuentesLectura } from './repositories/fuentes.repository.js';
 import { fuentesEvaluacionSchema, type FuentesEvaluacion } from './schemas/fuentes.schema.js';
@@ -279,14 +279,31 @@ export async function reportesRoutes(app: FastifyInstance, options: {
             siguienteCursor: !actual && rows.length > 50 ? rows[49]!.id : null };
     });
     app.get<{
-        Querystring: z.infer<typeof paginaReportesSchema>;
+        Querystring: z.infer<typeof bandejaRevisionSchema>;
     }>('/seguimiento/reportes', {
-        onRequest: requireRoles('revision'), schema: { querystring: paginaReportesSchema },
+        onRequest: requireRoles('revision'), schema: { querystring: bandejaRevisionSchema },
     }, async (request) => {
         const pool = disponible(), hoy = await fechaServidor(pool);
-        const rows = (await pool.query<Reporte>(`SELECT ${columnas} ${tablas} WHERE r.estado='enviado'
-      AND ($1::bigint IS NULL OR r.id < $1::bigint) ORDER BY r.id DESC LIMIT 51`, [request.query.cursor ?? null])).rows;
+        const rows = (await pool.query<Reporte>(`SELECT ${columnas} ${tablas} WHERE ($1::text='todos' OR r.estado=$1)
+      AND ($2::bigint IS NULL OR r.id < $2::bigint) ORDER BY r.id DESC LIMIT 51`, [request.query.estado, request.query.cursor ?? null])).rows;
         return { reportes: rows.slice(0, 50).map(r => dto(r, hoy)), siguienteCursor: rows.length > 50 ? rows[49]!.id : null };
+    });
+    app.get<{Params: {id: string}; Querystring: z.infer<typeof paginaReportesSchema>}>('/reportes/:id/revisiones', {
+        onRequest: requireRoles('captura', 'revision'), schema: {params: reporteParamsSchema, querystring: paginaReportesSchema},
+    }, async request => {
+        const pool = disponible(), r = await leerReporte(pool, request.params.id);
+        if (request.usuario!.rol === 'captura' && r.dependencia_id !== request.usuario!.dependencia_id)
+            throw new HttpError(403, 'REPORTE_AJENO', 'Solo puedes consultar las revisiones de los envíos de tu dependencia.');
+        // Proyectar únicamente decisiones; nunca devolver los snapshots con cifras o fuentes internas.
+        const rows = (await pool.query(`SELECT a.id::text, a.accion, a.creado_en AS fecha,
+          coalesce(u.nombre,'Cuenta #' || a.actor_id::text) AS "actorNombre",
+          a.detalle #>> '{anterior,version}' AS "versionRevisada",
+          a.detalle #>> '{nuevo,version}' AS "versionResultado",
+          a.detalle #>> '{nuevo,motivoRevision}' AS motivo
+          FROM auditoria_reportes a LEFT JOIN usuarios u ON u.id=a.actor_id
+          WHERE a.reporte_id=$1 AND a.accion IN ('observar','aprobar')
+          AND ($2::bigint IS NULL OR a.id<$2::bigint) ORDER BY a.id DESC LIMIT 51`, [r.id, request.query.cursor ?? null])).rows;
+        return {revisiones: rows.slice(0, 50), siguienteCursor: rows.length > 50 ? rows[49]!.id : null};
     });
     app.get<{
         Params: {

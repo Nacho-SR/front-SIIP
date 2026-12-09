@@ -4,6 +4,7 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import axios from 'axios';
 import api from '../../core/api';
 import ListaPaginada from '../../components/ListaPaginada.vue';
+import HistorialRevisiones from '../../components/HistorialRevisiones.vue';
 import { useDialogFocus } from '../../core/useDialogFocus';
 import { useAuthStore } from '../../store/auth.store';
 import FuentesAutomaticas from '../../components/FuentesAutomaticas.vue';
@@ -444,8 +445,9 @@ onUnmounted(() => { ++solicitud; ++solicitudHistorial; controlador?.abort(); lim
                 <div class="summary-action"><span class="status-badge" :class="r.estado">{{ estadoReporte(r) }}</span><span class="summary-chevron" aria-hidden="true"></span></div>
               </summary>
               <div class="indicator-content">
-                <p v-if="r.observaciones" class="report-note"><strong>Observaciones del envío</strong><br />{{ r.observaciones }}</p>
-                <p v-if="r.motivoRevision" class="observation-note" role="status"><strong>Motivo de la observación</strong><br />{{ r.motivoRevision }}</p>
+                <p v-if="r.observaciones" class="report-note"><strong>Observaciones de Captura</strong><br />{{ r.observaciones }}</p>
+                <p v-if="r.motivoRevision" class="observation-note" role="status"><strong>Última observación de Revisión</strong><br />{{ r.motivoRevision }}</p>
+                <HistorialRevisiones :reporte-id="r.id" :version="r.version" />
                 <dl class="submitted-values"><div v-for="v in r.variables" :key="v.id"><dt><span class="variable-code">{{ v.codigo }}</span> {{ v.descripcion }}</dt><dd>{{ r.valores[v.id] }} <span>{{ v.unidadMedida }}</span></dd></div></dl>
                 <p v-if="r.estado === 'observado' && !r.puedeCorregir" class="blocked-note">Corrección bloqueada. El plazo venció o el contexto no está habilitado; la autorización posterior al cierre sigue pendiente.</p>
                 <button v-if="r.estado === 'observado' && r.puedeCorregir && bandeja.indicadores.some(i => i.id === r.indicadorId && pendienteDeEnvio(i))" class="btn-secundario" type="button" @click="abrirCaptura(r.indicadorId)">Ir a corregir captura</button>
@@ -474,6 +476,7 @@ onUnmounted(() => { ++solicitud; ++solicitudHistorial; controlador?.abort(); lim
                   <button type="button" class="btn-secundario" :disabled="cargando || estado(indicador.id).enviando" @click="recuperarReporte(indicador.id)">Restaurar valores enviados</button>
                   <p v-if="!puedeCapturar(indicador) && !cargando">El envío cambió de versión. Restaura sus valores antes de corregir.</p>
                 </div>
+                <HistorialRevisiones v-if="reporteActual(indicador.id)" :reporte-id="reporteActual(indicador.id)!.id" :version="reporteActual(indicador.id)!.version" />
                 <form class="capture-form" @submit.prevent="enviarReporte(indicador)">
                   <fieldset :disabled="!puedeCapturar(indicador) || estado(indicador.id).enviando || estado(indicador.id).enviado">
                     <legend><h4>Variables asignadas ({{ indicador.variables.length }})</h4></legend>
@@ -487,7 +490,7 @@ onUnmounted(() => { ++solicitud; ++solicitudHistorial; controlador?.abort(); lim
                         :seleccion-inicial="evidencias[claveValor(indicador.id, variable.id)] || reporteActual(indicador.id)?.evidencias?.[variable.id]" :disabled="!puedeCapturar(indicador) || estado(indicador.id).enviando || estado(indicador.id).enviado"
                         @seleccionar="evidencias[claveValor(indicador.id, variable.id)] = $event" />
                     </div>
-                    <label class="observations-field">Observaciones <span class="optional">Opcional</span><textarea v-model="observaciones[claveFormulario(indicador.id)]" rows="3" maxlength="2000" placeholder="Información adicional del reporte" /></label>
+                    <label class="observations-field">Observaciones de Captura <span class="optional">Opcional</span><textarea v-model="observaciones[claveFormulario(indicador.id)]" rows="3" maxlength="2000" placeholder="Información adicional del reporte" /></label>
                     <section class="pdf-temporal" aria-label="PDF opcional">
                       <label>Seleccionar PDF de respaldo · opcional, máximo 20 MiB<input :key="claveFormulario(indicador.id) + ':pdf:' + (pdfTemporales[claveFormulario(indicador.id)]?.name ?? '')" type="file" accept="application/pdf,.pdf" @change="elegirPdf(indicador, $event)" /></label>
                       <p>Por ahora el archivo solo se selecciona en este dispositivo: no se guarda ni se envía al servidor y no interviene en el cálculo o la validación.</p>

@@ -135,3 +135,25 @@ reinicio por filtro, ficha sin método, fuentes condicionales, foco/Escape, cons
 de cifras/archivo y ausencia de subida. Inspección a 390 y 1440 px reales, sin
 desbordamiento horizontal. Evidencias: `../QA-captura-modal-2026-12-09/`.
 No se consultó PostgreSQL, no se modificaron datos ni se configuró R2.
+
+## Comentarios separados e historial de revisiones — 09/12/2026
+
+Captura conserva un campo propio llamado «Observaciones de Captura». El comentario
+que escribe Revisión se envía como motivo, aparece en «Observaciones de Revisión»
+y nunca se copia al campo editable de Captura. Después de enviarlo se limpia el
+formulario del revisor y se muestra la resolución guardada.
+
+El bloque «Historial de revisiones» aparece en el expediente de Revisión, en el
+modal de Captura para envíos existentes y en el detalle de sus entregas anteriores.
+Se consulta al desplegarlo, muestra autor, fecha de México, motivo, decisión y
+versiones, y utiliza paginación de 5/10/15. Las observaciones anteriores siguen
+visibles después de corregir y reenviar, porque proceden de la auditoría existente.
+Los estados Pendientes, Con observaciones, Validados y Todos permiten encontrar
+expedientes resueltos en Seguimiento; «Ver revisiones» abre su detalle de lectura.
+
+Verificación: 110 pruebas frontend aprobadas; 14 comprobaciones backend entre
+historial HTTP, permisos, reportes, demo y seguridad SQL aprobadas; tipos y
+compilación comprobados. Recorrido en Chrome con datos sintéticos: Revisión envía
+una segunda observación, se conservan ambas decisiones y Captura las consulta
+sin alterar su comentario original, a 390 y 1440 px. Evidencias fuera del repositorio
+en `../QA-revisiones-2026-12-09/`. No se ejecutó SQL ni se consultó PostgreSQL real.

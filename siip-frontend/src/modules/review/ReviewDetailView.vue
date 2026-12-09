@@ -1,6 +1,7 @@
 
 <script setup lang="ts">
 import ListaPaginada from '../../components/ListaPaginada.vue';
+import HistorialRevisiones from '../../components/HistorialRevisiones.vue';
 import {
   computed,
   onMounted,
@@ -41,6 +42,7 @@ interface ReporteDetalle {
   periodoInicio: string;
   valores: Record<string, string>;
   observaciones: string;
+  motivoRevision?: string | null;
   estado: EstadoReporte;
   creadoEn: string;
   version: number; puedeAprobar: boolean; puedeObservar: boolean; fechaServidor: string; periodoFin: string|null;
@@ -346,10 +348,13 @@ async function revisar(
     mensaje.value = data.mensaje;
 
     if (reporte.value) {
+      reporte.value.motivoRevision = motivo.value.trim() || null;
       reporte.value.estado = data.estado;
       reporte.value.version++;
       reporte.value.puedeAprobar=false; reporte.value.puedeObservar=false;
     }
+
+    motivo.value = '';
 
     // Después de aprobar, comprobar si el
     // backend publicó el resultado oficial.
@@ -545,6 +550,13 @@ onMounted(() => {
             'Sin observaciones adicionales.'
           }}
         </p>
+      </section>
+
+      <section class="panel" aria-labelledby="titulo-revisiones">
+        <h2 id="titulo-revisiones">Observaciones de Revisión</h2>
+        <p v-if="reporte.motivoRevision" class="notes">{{ reporte.motivoRevision }}</p>
+        <p v-else class="help-text">Sin comentario vigente de Revisión. Consulta el historial para ver decisiones anteriores a un reenvío.</p>
+        <HistorialRevisiones :reporte-id="reporte.id" :version="reporte.version" />
       </section>
 
       <!-- ====================================
@@ -914,13 +926,13 @@ onMounted(() => {
           </article>
         </section>
         <label v-if="puedeRevisar">
-          Motivo u observaciones de revisión
+          Comentario de Revisión para Captura
 
           <textarea
             v-model="motivo"
             rows="4"
             maxlength="2000"
-            placeholder="Obligatorio al observar un reporte"
+            placeholder="Explica qué debe corregirse. Obligatorio al devolver el reporte."
             :disabled="procesando"
           />
         </label>
@@ -951,7 +963,7 @@ onMounted(() => {
             :disabled="procesando"
             @click="revisar('observar')"
           >
-            Observar reporte
+            Enviar observación a Captura
           </button>
 
           <button

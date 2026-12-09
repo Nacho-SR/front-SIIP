@@ -5,7 +5,7 @@ import { createSSRApp } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { createServer } from 'vite';
 
-let vite, calendario, seguimiento, admin, catalogo, ReviewDetailView, NuevoIndicadorView, ConsultaView, router, useAuthStore, api;
+let HistorialRevisiones, ReviewView, vite, calendario, seguimiento, admin, catalogo, ReviewDetailView, NuevoIndicadorView, ConsultaView, router, useAuthStore, api;
 before(async () => {
   vite = await createServer({
     server: { middlewareMode: true, watch: null, hmr: false, ws: false }, appType: 'custom',
@@ -19,6 +19,8 @@ before(async () => {
   ({ default: api } = await vite.ssrLoadModule('/src/core/api.ts'));
   ({ default: catalogo } = await vite.ssrLoadModule('/src/modules/consulta/data/indicadores-siip.json'));
 
+  ({ default: HistorialRevisiones } = await vite.ssrLoadModule('/src/components/HistorialRevisiones.vue'));
+  ({ default: ReviewView } = await vite.ssrLoadModule('/src/modules/review/ReviewView.vue'));
   ({ default: ReviewDetailView } = await vite.ssrLoadModule('/src/modules/review/ReviewDetailView.vue'));
   ({ default: NuevoIndicadorView } = await vite.ssrLoadModule('/src/modules/admin/NuevoIndicadorView.vue'));
   ({ default: ConsultaView } = await vite.ssrLoadModule('/src/modules/consulta/ConsultaView.vue'));
@@ -102,7 +104,7 @@ test('las funciones de escritura rechazan cambios sin alterar valores, variables
 });
 
 
-test('Seguimiento bloquea validación abierta o sin conjunto calculable, incluso por llamada directa',async()=>{
+test('Seguimiento bloquea validación no habilitada o sin conjunto calculable, incluso por llamada directa',async()=>{
   for(const [puedeAprobar,estado] of [[false,'calculado'],[true,'incompleto'],[true,'no_disponible']]){
     const {state,html}=await render(ReviewDetailView,s=>{
       s.cargando=false;s.reporte={id:'1',creadoEn:'2026-11-01T12:00:00Z',periodoInicio:'2026-11-01',estado:'enviado',version:3,puedeObservar:true,puedeAprobar,valores:{'1':'8'},variables:[]};
@@ -115,12 +117,15 @@ test('Seguimiento bloquea validación abierta o sin conjunto calculable, incluso
   }
 });
 test('observar exige motivo y envía la versión que el revisor comprobó',async()=>{
-  const {state}=await render(ReviewDetailView,s=>{s.cargando=false;s.reporte={id:'1',creadoEn:'2026-11-01T12:00:00Z',periodoInicio:'2026-11-01',estado:'enviado',version:3,puedeObservar:true,puedeAprobar:false,valores:{},variables:[]};});
+  const {state}=await render(ReviewDetailView,s=>{s.cargando=false;s.reporte={observaciones:'COMENTARIO_CAPTURA_SIN_CAMBIAR',id:'1',creadoEn:'2026-11-01T12:00:00Z',periodoInicio:'2026-11-01',estado:'enviado',version:3,puedeObservar:true,puedeAprobar:false,valores:{},variables:[]};});
   await state.revisar('observar');assert.match(state.error,/obligatorio/);
   let body;
   api.defaults.adapter=async config=>{body=JSON.parse(config.data);return {status:200,data:{id:'1',estado:'observado',mensaje:'Observado'},headers:{},config};};
   state.motivo='Revisar cifra';await state.revisar('observar');
   assert.equal(body.version,3);assert.equal(body.motivo,'Revisar cifra');assert.equal(state.reporte.estado,'observado');
+  assert.equal(state.reporte.observaciones,'COMENTARIO_CAPTURA_SIN_CAMBIAR');
+  assert.equal(state.reporte.motivoRevision,'Revisar cifra');assert.equal(state.motivo,'');
+  assert.equal(body.observaciones,undefined);
 });
 
 test('validar envía el vector del conjunto y consulta solo su corte cerrado',async()=>{
@@ -217,4 +222,24 @@ test('el listado y la ficha se recuperan por API y los errores permiten reintent
   assert.deepEqual(admin.adminState.indicadores, []);
   assert.match(admin.adminState.error, /No se pudo cargar/);
   assert.equal(admin.adminState.cargando, false);
+});
+
+
+test('Revisión presenta por separado los comentarios y permite encontrar expedientes ya resueltos',async()=>{
+ const {html}=await render(ReviewDetailView,s=>{s.cargando=false;s.reporte={id:'11',estado:'observado',version:4,observaciones:'NOTA_DE_CAPTURA',motivoRevision:'NOTA_DE_REVISION',creadoEn:'2026-12-01T12:00:00Z',valores:{},variables:[]};});
+ assert.match(html,/Observaciones de Captura/);assert.match(html,/Observaciones de Revisión/);
+ assert.match(html,/NOTA_DE_CAPTURA/);assert.match(html,/NOTA_DE_REVISION/);assert.match(html,/Historial de revisiones/);
+ const {state,html:bandeja}=await render(ReviewView,s=>{s.cargando=false;});assert.match(bandeja,/Con observaciones/);assert.match(bandeja,/Validados/);
+ let request;api.defaults.adapter=async c=>{request=c;return {status:200,headers:{},config:c,data:{reportes:[],siguienteCursor:null}};};
+ state.estadoFiltro='aprobado';await state.cargarExpedientes();assert.equal(request.params.estado,'aprobado');
+});
+
+test('historial usa API, pagina sin duplicados y no muestra una respuesta de otra sesión',async()=>{
+ let state;const app=createSSRApp(HistorialRevisiones,{reporteId:'11',version:4});
+ app.mixin({created(){if(!this.$parent)state=this.$.setupState;}});await renderToString(app);
+ let count=0;api.defaults.adapter=async c=>({status:200,headers:{},config:c,data:{revisiones:[{id:String(++count),accion:'observar',actorNombre:'Revisión',fecha:'2026-12-09T12:00:00Z',versionRevisada:'1',versionResultado:'2',motivo:'Corregir'}],siguienteCursor:count===1?'1':null}});
+ await state.cargar();await state.cargar(true);assert.equal(state.revisiones.length,2);assert.equal(state.cursor,null);
+ let resolver;api.defaults.adapter=c=>new Promise(done=>{resolver=data=>done({status:200,headers:{},config:c,data});});
+ const pendiente=state.cargar();await new Promise(resolve=>setImmediate(resolve));useAuthStore().user=null;resolver({revisiones:[{id:'99',accion:'aprobar'}],siguienteCursor:null});await pendiente;
+ assert.equal(state.revisiones.some(r=>r.id==='99'),false);
 });

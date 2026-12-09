@@ -23,7 +23,7 @@ interface ReporteSeguimiento {
   periodoInicio: string;
   valores: Record<string, string>;
   observaciones: string;
-  estado: 'enviado';
+  estado: 'enviado' | 'observado' | 'aprobado';
   creadoEn: string;
 }
 
@@ -34,6 +34,8 @@ let solicitud=0;
 
 const reportes = ref<ReporteSeguimiento[]>([]);
 const busqueda = ref('');
+const estadoFiltro = ref('enviado');
+const nombreEstado = (estado: string) => ({enviado:'En revisión',observado:'Con observaciones',aprobado:'Validado'})[estado as 'enviado'|'observado'|'aprobado'];
 const cargando = ref(true);
 const error = ref('');
 
@@ -72,13 +74,14 @@ async function cargarExpedientes(mas=false) {
   if (!auth.isRevisor) return;
   const actual=++solicitud,sesion=identidad.value;cargando.value=true;error.value='';
   if(!mas){reportes.value=[];cursor.value=null;}
-  try{const {data}=await api.get<{reportes:ReporteSeguimiento[];siguienteCursor:string|null}>('/operacion/seguimiento/reportes',{params:{cursor:mas?cursor.value??undefined:undefined}});
+  try{const {data}=await api.get<{reportes:ReporteSeguimiento[];siguienteCursor:string|null}>('/operacion/seguimiento/reportes',{params:{cursor:mas?cursor.value??undefined:undefined,estado:estadoFiltro.value}});
     if(actual!==solicitud||sesion!==identidad.value)return;
     if(!Array.isArray(data.reportes))throw new Error('Bandeja inválida.');
     reportes.value=mas?[...reportes.value,...data.reportes.filter(r=>!reportes.value.some(x=>x.id===r.id))]:data.reportes;cursor.value=data.siguienteCursor;
   }catch(cause){if(actual===solicitud&&sesion===identidad.value)error.value=axios.isAxiosError(cause)?cause.response?.data?.detail??'No se pudo cargar la bandeja.':'Bandeja inválida.';
   }finally{if(actual===solicitud)cargando.value=false;}
 }
+watch(estadoFiltro,()=>void cargarExpedientes(false));
 watch(identidad,()=>{reportes.value=[];cursor.value=null;++solicitud;void cargarExpedientes();},{flush:'sync'});
 onUnmounted(()=>{++solicitud;});
 
@@ -115,9 +118,9 @@ onMounted(() => {
 
     <div class="stats-grid">
       <article class="stat-card">
-        <span>Pendientes</span>
+        <span>Reportes cargados</span>
         <strong>{{ reportes.length }}</strong>
-        <small>Reportes por resolver</small>
+        <small>Según el estado seleccionado</small>
       </article>
 
       <article class="stat-card">
@@ -157,6 +160,7 @@ onMounted(() => {
       </p>
 
       <div class="filters">
+        <label>Estado<select v-model="estadoFiltro"><option value="enviado">Pendientes de revisión</option><option value="observado">Con observaciones</option><option value="aprobado">Validados</option><option value="todos">Todos los estados</option></select></label>
         <label>
           Buscar expediente
 
@@ -170,10 +174,10 @@ onMounted(() => {
 
       <div class="results-count">
         {{ reportesFiltrados.length }}
-        reportes pendientes cargados
+        reportes cargados
       </div>
 
-      <div class="table-wrapper" tabindex="0" role="region" aria-label="Reportes pendientes de revisión">
+      <div class="table-wrapper" tabindex="0" role="region" aria-label="Reportes de seguimiento">
         <ListaPaginada :elementos="reportesFiltrados" v-slot="{ filas }"><table>
           <thead>
             <tr>
@@ -211,9 +215,7 @@ onMounted(() => {
               <td>{{ reporte.periodoInicio }}</td>
 
               <td>
-                <span class="status pendiente">
-                  En revisión
-                </span>
+                <span class="status" :class="reporte.estado">{{ nombreEstado(reporte.estado) }}</span>
               </td>
 
               <td>
@@ -226,7 +228,7 @@ onMounted(() => {
                   class="open-button"
                   @click="abrirExpediente(reporte.id)"
                 >
-                  Revisar
+                  {{ reporte.estado === 'enviado' ? 'Revisar' : 'Ver revisiones' }}
                 </button>
               </td>
             </tr>
@@ -234,11 +236,11 @@ onMounted(() => {
             <tr v-if="!cargando && !reportesFiltrados.length">
               <td colspan="7" class="empty-state">
                 <strong>
-                  Sin reportes pendientes
+                  Sin reportes para este filtro
                 </strong>
 
                 <p>
-                  No hay reportes enviados
+                  No hay reportes del estado seleccionado
                   que coincidan con la búsqueda.
                 </p>
               </td>
@@ -252,7 +254,7 @@ onMounted(() => {
           </tbody>
         </table></ListaPaginada>
       </div>
-      <button v-if="cursor" type="button" class="btn-secundario" :disabled="cargando" @click="cargarExpedientes(true)">Cargar más reportes pendientes</button>
+      <button v-if="cursor" type="button" class="btn-secundario" :disabled="cargando" @click="cargarExpedientes(true)">Cargar más reportes</button>
     </section>
   </div>
 </template>
@@ -465,10 +467,9 @@ th {
   font-weight: 800;
 }
 
-.pendiente {
-  color: #876222;
-  background: #fff2dc;
-}
+.status.enviado { color: #245a81; background: #eaf3f9; }
+.status.observado { color: #805312; background: #fff1db; }
+.status.aprobado { color: #286345; background: #e9f3ed; }
 
 .empty-state {
   padding: 30px;
