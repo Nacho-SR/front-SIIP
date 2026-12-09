@@ -10,6 +10,7 @@ type TipoCalculo = 'porcentaje_parte_total' | 'cociente' | 'variacion' | 'comple
 type TipoSemaforo = 'bandas_ascendentes' | 'bandas_descendentes' | 'porcentaje_meta' | 'tendencia_meta' | 'comparacion_anterior';
 interface Origen { origen: 'periodica' | 'historica' | 'referencia'; variableId?: string; periodo?: 'periodo_anterior' | 'mismo_periodo_anio_anterior'; clave?: string; }
 interface Variable { id: string; codigo: string; descripcion: string; unidadMedida: string; tipoDato: string; dependenciaId: string | null; dependenciaNombre: string | null; dependenciaActiva: boolean | null; }
+interface Referencia {id:string;clave:string;nombre:string;unidadMedida:string;}
 interface ReglaConfigurable {
   tipo: 'configurable';
   acumulacion?:{meses:number;inicioBloque:string};
@@ -45,10 +46,16 @@ const indicador = ref<IndicadorAdmin | null>(null), variables = ref<Variable[]>(
 const configuracion = ref<Configuracion>({ indicadorId: id.value, version: 0, metodologias: [] });
 const tipoCalculo = ref<TipoCalculo | ''>(''), tipoSemaforo = ref<TipoSemaforo | ''>('');
 const origenes = reactive<Record<string, Origen>>({}), pruebas = reactive<Record<string, string>>({});
+const referencias=ref<Referencia[]>([]),filtrosReferencias=reactive<Record<string,string>>({});
+const cargandoReferencias=ref(false),errorReferencias=ref('');
+function referenciasFiltradas(campo:string){
+  const filtro=(filtrosReferencias[campo]??'').trim().toLocaleUpperCase('es');
+  return referencias.value.filter(r=>r.clave.toLocaleUpperCase('es').includes(filtro));
+}
 const numeroSumandos = ref(2), factor = ref('100'), amarillo = ref(''), verde = ref(''), meta = ref(''), incrementoMaximoAmarillo = ref('');
 const incluyeAmarillo = ref(true), incluyeVerde = ref(true), historialTexto = ref('');
 const intervaloAcumulacion=ref(''),aniosAcumulacion=ref(1),inicioBloque=ref('');
-const esAcumulable=computed(()=>!!indicador.value&&indicador.value.campos.condicionAcumulacion!=='No acumulable');
+const esAcumulable=computed(()=>indicador.value?.campos.condicionAcumulacion==='Acumulable');
 const cargando = ref(true), guardando = ref(false), simulando = ref(false), cargaCompleta = ref(false);
 const error = ref(''), mensaje = ref(''), resultado = ref<Resultado | null>(null);
 const campos = computed(() => tipoCalculo.value === 'suma'
@@ -87,7 +94,7 @@ const reglaValida = computed(() => {
   if (!regla.value || !campos.value.length) return false;
   if(esAcumulable.value&&(!regla.value.acumulacion||!inicioBloque.value||(intervaloAcumulacion.value==='anios'&&(!Number.isInteger(aniosAcumulacion.value)||aniosAcumulacion.value<1||aniosAcumulacion.value>100))))return false;
   if (tipoCalculo.value === 'suma' && (!Number.isInteger(numeroSumandos.value) || numeroSumandos.value < 2 || numeroSumandos.value > 50)) return false;
-  if (campos.value.some(c => { const o = fuente(origenes[c] ?? fuenteVacia()); return o.origen === 'referencia' ? !o.clave : !variables.value.some(v => v.id === o.variableId); })) return false;
+  if (campos.value.some(c => { const o = fuente(origenes[c] ?? fuenteVacia()); return o.origen === 'referencia' ? cargandoReferencias.value || !!errorReferencias.value || !referencias.value.some(r=>r.clave===o.clave) : !variables.value.some(v => v.id === o.variableId); })) return false;
   if (tipoCalculo.value && tiposCalculo[tipoCalculo.value].factor && !decimalValido(factor.value.trim())) return false;
   if ((tipoSemaforo.value.startsWith('bandas_') || tipoSemaforo.value === 'porcentaje_meta') && (!decimalValido(amarillo.value.trim()) || !decimalValido(verde.value.trim()))) return false;
   if (tipoSemaforo.value === 'porcentaje_meta' && !decimalValido(meta.value.trim())) return false;
@@ -112,6 +119,7 @@ function aplicar(data: Configuracion) {
   configuracion.value = data;
   for (const key of Object.keys(origenes)) delete origenes[key];
   for (const key of Object.keys(pruebas)) delete pruebas[key];
+  for (const key of Object.keys(filtrosReferencias)) delete filtrosReferencias[key];
   historialTexto.value = ''; resultado.value = null;
   intervaloAcumulacion.value='';inicioBloque.value='';aniosAcumulacion.value=1;
   const saved = data.metodologias[0];
@@ -130,15 +138,27 @@ function aplicar(data: Configuracion) {
 }
 function detalle(cause: unknown) { return axios.isAxiosError(cause) ? cause.response?.data?.detail || 'No se pudo completar la solicitud. Tus cambios se conservan.' : cause instanceof Error ? cause.message : 'No se pudo completar la operación.'; }
 let solicitud = 0, controlador: AbortController | undefined;
+let solicitudReferencias=0;
+async function cargarReferencias(){
+  const actual=++solicitudReferencias,vista=contexto.value;
+  referencias.value=[];errorReferencias.value='';cargandoReferencias.value=auth.isAdmin;
+  if(!auth.isAdmin)return;
+  try{
+    const {data}=await api.get<Referencia[]>('/administracion/variables-fijas',{signal:controlador?.signal});
+    if(actual===solicitudReferencias&&vista===contexto.value)referencias.value=data;
+  }catch(cause){if(actual===solicitudReferencias&&vista===contexto.value&&!axios.isCancel(cause))errorReferencias.value=detalle(cause);}
+  finally{if(actual===solicitudReferencias)cargandoReferencias.value=false;}
+}
 async function cargar() {
   const actual = ++solicitud, vista = contexto.value;
   controlador?.abort(); controlador = new AbortController();
   cargaCompleta.value = false; indicador.value = null; variables.value = []; resultado.value = null; error.value = ''; mensaje.value = '';
+  ++solicitudReferencias;referencias.value=[];errorReferencias.value='';cargandoReferencias.value=false;
   cargando.value = auth.isAdmin;
   if (!auth.isAdmin) return;
   try {
     const [ficha, entradas, config] = await Promise.all([obtenerIndicadorAdmin(id.value),
-      api.get<{ indicadorId: string; version: number; variables: Variable[] }>(endpoint.value.replace('/metodologia', '/variables'), { signal: controlador.signal }), api.get<Configuracion>(endpoint.value, { signal: controlador.signal })]);
+      api.get<{ indicadorId: string; version: number; variables: Variable[] }>(endpoint.value.replace('/metodologia', '/variables'), { signal: controlador.signal }), api.get<Configuracion>(endpoint.value, { signal: controlador.signal }),cargarReferencias()]);
     if (actual !== solicitud || vista !== contexto.value) return;
     if (ficha.id !== id.value || entradas.data.indicadorId !== id.value || config.data.indicadorId !== id.value) throw new Error('La configuración recibida no corresponde al indicador. Recarga.');
     indicador.value = ficha; variables.value = entradas.data.variables; versionVariables.value = entradas.data.version;
@@ -175,7 +195,7 @@ async function simular() {
 watch([regla, () => JSON.stringify(pruebas), historialTexto], () => { resultado.value = null; mensaje.value = ''; }, { flush: 'sync' });
 watch(contexto, () => { guardando.value = false; simulando.value = false; void cargar(); }, { flush: 'sync' });
 onMounted(() => { void cargar(); });
-onUnmounted(() => { ++solicitud; controlador?.abort(); });
+onUnmounted(() => { ++solicitud;++solicitudReferencias; controlador?.abort(); });
 </script>
 
 <template>
@@ -189,6 +209,7 @@ onUnmounted(() => { ++solicitud; controlador?.abort(); });
     <template v-if="indicador && cargaCompleta">
       <nav class="acciones" aria-label="Preparación del indicador"><router-link class="btn-secundario" :to="{ name: 'AdministradorVariablesIndicador', params: { id } }">Variables y dependencias</router-link><router-link class="btn-secundario" :to="{ name: 'AdministradorAntecedentesIndicador', params: { id } }">Antecedentes iniciales</router-link><router-link class="btn-secundario" :to="{ name: 'AdministradorActivacionIndicador', params: { id } }">Revisar preparación y activación</router-link></nav>
       <p v-if="indicador.activo" class="nota" role="status">El indicador está activo. Su cálculo y semáforo están en solo lectura.</p>
+      <p v-if="!indicador.campos.condicionAcumulacion" class="nota" role="status">La ficha todavía no declara si el indicador es acumulable. Define esa condición en la ficha antes de activar.</p>
       <details class="referencia"><summary>Consultar la ficha documental</summary><h3>Algoritmo de la ficha</h3><pre>{{ indicador.campos.algoritmo }}</pre><h3>Semaforización de la ficha</h3><pre>{{ indicador.campos.semaforizacion }}</pre><p>Selecciona sus tipos y parámetros explícitos. El texto no se ejecuta ni se interpreta como aprobación.</p></details>
       <p class="nota">Cálculo y semáforo se configuran por separado y se guardan juntos como una nueva versión. Guardar no activa el indicador ni publica resultados.</p>
       <form @submit.prevent="guardar">
@@ -201,7 +222,19 @@ onUnmounted(() => { ++solicitud; controlador?.abort(); });
             <div v-if="origenes[campo]" class="campos-grid">
               <label>Origen<select v-model="origenes[campo].origen"><option value="periodica">Captura periódica</option><option value="historica">Antecedente de entrada validada</option><option value="referencia">Referencia fija autorizada</option></select></label>
               <label v-if="origenes[campo].origen !== 'referencia'">Variable<select v-model="origenes[campo].variableId" required><option value="" disabled>Selecciona una variable registrada</option><option v-for="v in variables" :key="v.id" :value="v.id">{{ v.codigo }} — {{ v.descripcion }} ({{ v.unidadMedida }})</option></select></label>
-              <label v-else>Clave de la referencia requerida<input v-model="origenes[campo].clave" type="text" maxlength="100" required /><small>Usa la clave exacta de <router-link :to="{ name: 'AdministradorVariablesFijas' }">Variables fijas</router-link>. Se recuperará su valor vigente al inicio del periodo; este campo no modifica el valor.</small></label>
+              <template v-else>
+                <label>Filtrar referencias por clave<input v-model="filtrosReferencias[campo]" type="search" maxlength="100" placeholder="Escribe una clave o parte de ella" :disabled="cargandoReferencias || !!errorReferencias" /></label>
+                <label>Referencia fija autorizada<select v-model="origenes[campo].clave" required :disabled="cargandoReferencias || !!errorReferencias">
+                  <option value="" disabled>Selecciona una referencia</option>
+                  <option v-if="origenes[campo].clave && !referenciasFiltradas(campo).some(r=>r.clave===origenes[campo].clave)" :value="origenes[campo].clave" :disabled="!referencias.some(r=>r.clave===origenes[campo].clave)">{{ origenes[campo].clave }} — selección actual fuera de la lista</option>
+                  <option v-for="r in referenciasFiltradas(campo)" :key="r.id" :value="r.clave">{{ r.clave }} — {{ r.nombre }} ({{ r.unidadMedida }})</option>
+                </select></label>
+                <p class="estado-referencias"><small>Sin filtro se muestran todas las referencias autorizadas de <router-link :to="{ name: 'AdministradorVariablesFijas' }">Variables fijas</router-link>. Se recuperará el valor vigente al inicio del periodo; seleccionar la referencia no modifica su valor.</small></p>
+                <p v-if="errorReferencias" class="error estado-referencias" role="alert">No se pudieron cargar las referencias: {{ errorReferencias }} <button type="button" class="btn-secundario" :disabled="bloqueado || cargandoReferencias" @click="cargarReferencias">Reintentar referencias</button></p>
+                <p v-else-if="cargandoReferencias" class="estado-referencias" role="status">Cargando referencias autorizadas…</p>
+                <p v-else-if="!referencias.length" class="estado-referencias" role="status">Todavía no hay variables fijas autorizadas. Regístralas en Variables fijas.</p>
+                <p v-else-if="!referenciasFiltradas(campo).length" class="estado-referencias" role="status">No hay referencias que coincidan con esa clave.</p>
+              </template>
               <label v-if="origenes[campo].origen === 'historica'">Periodo del antecedente<select v-model="origenes[campo].periodo"><option value="periodo_anterior">Periodo natural anterior</option><option value="mismo_periodo_anio_anterior">Mismo periodo del año anterior</option></select></label>
             </div>
           </div>
@@ -248,8 +281,9 @@ fieldset, .referencia, .prueba { min-width: 0; border: 1px solid #d7e0e8; border
 legend, h4, summary { font-weight: 650; }
 label { display: grid; gap: .5rem; margin: .75rem 0; font-weight: 600; }
 input, select, textarea { width: 100%; box-sizing: border-box; }
-.campos-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: .5rem 1rem; }
+.campos-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: .5rem 1rem; align-items:start; }
 .operando { border-top: 1px solid #e1e7ed; margin-top: 1rem; padding-top: .25rem; }
+.estado-referencias{grid-column:1 / -1;overflow-wrap:anywhere;}
 .acciones { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1rem 0; }
 pre, .formula, .resultado { white-space: pre-wrap; overflow-wrap: anywhere; }
 p, small { line-height: 1.6; }

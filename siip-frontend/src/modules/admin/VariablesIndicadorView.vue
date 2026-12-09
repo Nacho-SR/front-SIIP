@@ -1118,7 +1118,7 @@ onMounted(() => {
                   </select>
                 </label>
 
-                <label v-if="indicador?.campos.condicionAcumulacion!=='No acumulable'">Modo de acumulación de la entrada<select v-model="variable.modoAcumulacion" :disabled="!puedeEditar"><option :value="null">Sin configurar</option><option value="dato_periodo">Dato del periodo · sumar periodos</option><option value="total_acumulado">Total ya acumulado · usar último total</option></select><small>El intervalo y su bloque inicial se eligen en Cálculo y semáforo. Solo se exige para entradas de captura utilizadas.</small></label>
+                <label v-if="indicador?.campos.condicionAcumulacion==='Acumulable'">Modo de acumulación de la entrada<select v-model="variable.modoAcumulacion" :disabled="!puedeEditar"><option :value="null">Sin configurar</option><option value="dato_periodo">Dato del periodo · sumar periodos</option><option value="total_acumulado">Total ya acumulado · usar último total</option></select><small>El intervalo y su bloque inicial se eligen en Cálculo y semáforo. Solo se exige para entradas de captura utilizadas.</small></label>
 
               </div>
 

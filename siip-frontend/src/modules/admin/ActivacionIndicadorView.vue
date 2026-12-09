@@ -823,7 +823,7 @@ onUnmounted(() => {
             al confirmar.
           </p>
 
-          <p v-if="indicador?.campos.condicionAcumulacion!=='No acumulable'" class="nota">Si el bloque acumulable comenzó antes del primer periodo, registra antecedentes documentados para cada Dato del periodo previo. Los periodos que todavía no concluyen se documentan al cerrar y antes del primer envío; nunca se asumen como cero.</p>
+          <p v-if="indicador?.campos.condicionAcumulacion==='Acumulable'" class="nota">Si el bloque acumulable comenzó antes del primer periodo, registra antecedentes documentados para cada Dato del periodo previo. Los periodos que todavía no concluyen se documentan al cerrar y antes del primer envío; nunca se asumen como cero.</p>
 
           <label class="campo-fecha">
             Inicio del primer período
