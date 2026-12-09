@@ -27,7 +27,7 @@ async function fixture(t, configured = true) {
   const indicators = {
     async list() { return items; },
     async find(id) { return items.find(i => i.id === id) ?? null; },
-    async create(campos, actor) {
+    async create({esPrueba,fechaAltaPrueba,...campos}, actor) {
       if (items.some(i => i.campos.clave === campos.clave)) throw new HttpError(409, 'INDICADOR_YA_REGISTRADO', 'Clave duplicada.');
       const item = { id: String(9007199254740993n + BigInt(items.length)), campos: { ...campos, consecutivo: String(items.length + 130) },
         activo: false, creadoEn: '2026-11-09T12:00:00.000Z', actualizadoEn: '2026-11-09T12:00:00.000Z' };

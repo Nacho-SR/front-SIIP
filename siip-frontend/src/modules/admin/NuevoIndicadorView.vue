@@ -1,6 +1,7 @@
 
 <script setup lang="ts">
 import axios from 'axios';
+import CalendarioIndicadorPrueba from '../../components/CalendarioIndicadorPrueba.vue';
 import {
   computed,
   onMounted,
@@ -67,6 +68,7 @@ const error = ref('');
 const mensaje = ref('');
 const guardando = ref(false);
 const cargandoFicha = ref(false);
+const esPrueba=ref(false),fechaAltaPrueba=ref('');
 interface Agrupacion { id: string; codigo: string; nombre: string; activo: boolean; }
 interface Familia extends Agrupacion { agrupacion_id: string; }
 const agrupaciones = ref<Agrupacion[]>([]);
@@ -496,7 +498,7 @@ async function cargarFicha() {
   const actual = ++solicitud, vista = contexto.value;
   cargaCompleta.value = false; ficha.value = null; error.value = ''; mensaje.value = '';
   clasificacionesCargadas.value = false; cargandoClasificaciones.value = false;
-  Object.assign(formulario, datosIniciales);
+  Object.assign(formulario, datosIniciales);esPrueba.value=false;fechaAltaPrueba.value='';
   if (!auth.isAdmin) return;
   if (idEdicion.value) {
     cargandoFicha.value = true;
@@ -504,7 +506,7 @@ async function cargarFicha() {
       const existente = await obtenerIndicadorAdmin(idEdicion.value);
       if (actual !== solicitud || vista !== contexto.value) return;
       if (existente.id !== idEdicion.value) throw new Error('La ficha recibida no corresponde al indicador solicitado.');
-      ficha.value = existente;
+      ficha.value = existente;esPrueba.value=existente.esPrueba===true;fechaAltaPrueba.value=existente.calendarioPrueba?.fechaAlta??'';
       Object.assign(formulario, existente.campos);
       await cargarClasificaciones();
       if (actual === solicitud && vista === contexto.value) cargaCompleta.value = true;
@@ -623,7 +625,9 @@ async function guardar() {
   const vista = contexto.value, id = idEdicion.value, actual = solicitud;
 
   try {
-    const creado = id ? await actualizarIndicador(id, { ...formulario }) : await guardarIndicador({ ...formulario });
+    if(esPrueba.value&&!/^\d{4}-\d{2}-\d{2}$/.test(fechaAltaPrueba.value))throw new Error('Indica la fecha de alta del indicador de prueba.');
+    const prueba=esPrueba.value?{esPrueba:true,fechaAltaPrueba:fechaAltaPrueba.value}:undefined;
+    const creado = id ? await actualizarIndicador(id, { ...formulario },prueba) : await guardarIndicador({ ...formulario },prueba);
     if (vista !== contexto.value || actual !== solicitud) return;
     ficha.value = creado;
     Object.assign(formulario, creado.campos);
@@ -766,6 +770,11 @@ function volver() {
       novalidate
       @submit.prevent="guardar"
     >
+      <CalendarioIndicadorPrueba v-if="ficha?.calendarioPrueba" :indicador-id="ficha.id" :calendario="ficha.calendarioPrueba" :disabled="guardando||cargandoFicha" @actualizar="cargarFicha" />
+      <section v-if="seccionActiva==='identificacion'" class="opciones-prueba">
+        <label><input v-model="esPrueba" type="checkbox" :disabled="bloqueado || !!idEdicion" /> Indicador de prueba · temporal</label>
+        <template v-if="esPrueba"><label>Fecha de alta de prueba<input v-model="fechaAltaPrueba" type="date" min="1900-01-01" max="9999-12-31" :disabled="bloqueado || !!idEdicion" required /></label><p>Este indicador tendrá un calendario compartido, modificable desde Captura. La fecha no cambia la auditoría real. Marca y alta quedan fijas al guardar; retirar estos datos antes de producción.</p></template>
+      </section>
       <template
         v-for="grupo in grupos"
         :key="grupo.id"
@@ -899,6 +908,7 @@ function volver() {
 </template>
 
 <style scoped>
+.opciones-prueba{padding:16px;border:1px solid var(--siip-line);border-radius:var(--siip-radius-panel);margin-bottom:24px}.opciones-prueba label{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:12px 0}.opciones-prueba input[type=checkbox]{width:20px;min-height:20px}.opciones-prueba input[type=date]{width:180px;max-width:100%;flex-shrink:0}.opciones-prueba p{font-size:13px;line-height:1.6;color:var(--siip-muted)}
 .nuevo-indicador {
   --wine: #70273b;
   --deep: #431c2a;

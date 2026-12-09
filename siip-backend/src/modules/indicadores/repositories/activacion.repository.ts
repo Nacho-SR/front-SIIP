@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import {fechaOperacion,relojIndicador} from '../../../shared/indicadores-prueba.js';
 import type { Pool, PoolClient } from 'pg';
 import { HttpError } from '../../../shared/http-error.js';
 import { leerContextoMetodologia, leerIndicadorMetodologia, leerMetodologias } from './metodologia.repository.js';
@@ -24,7 +25,7 @@ async function preparacion(database: Pool | PoolClient, id: string, clock: () =>
     WHERE a.indicador_id = $1 ORDER BY a.primer_periodo DESC, a.id DESC`, [id])).rows;
   const historial = rows.map(row => ({ ...row, creadoEn: row.creadoEn.toISOString(), desactivadoEn: row.desactivadoEn?.toISOString() ?? null }));
   const pendientes: string[] = [];
-  let inicioMinimo = minimoInicio(row.periodicidad as Frecuencia, clock());
+  let inicioMinimo = minimoInicio(row.periodicidad as Frecuencia, row.esPrueba?new Date(fechaOperacion(row,fechaMexico(clock()))+'T18:00:00Z'):clock());
   if (row.activo) pendientes.push('El indicador ya está activo.');
   if (!current) pendientes.push('Guarda primero una metodología de cálculo y semáforo.');
   if (!row.activo && current) {
@@ -80,9 +81,10 @@ export function createActivacionRepository(pool: Pool, clock = () => new Date(),
           throw new HttpError(422, 'PERIODO_INICIAL_INVALIDO', `Selecciona un inicio natural de ${before.frecuencia.toLowerCase()}, desde ${before.minimoInicio}.`);
         }
         const actual = (await leerMetodologias(client, id)).metodologias[0]!;
+        const fechaActual=fechaOperacion(await relojIndicador(client,id),fechaMexico(clock()));
         await referenciasVigentes(client, actual.regla, actual.contexto, data.primerPeriodo);
         const acumulaciones=await resolverAcumulaciones(client,id,actual.id,actual.regla,actual.contexto,data.primerPeriodo);
-        if(acumulaciones?.some(a=>a.periodos.some(p=>p.valor===null&&periodoNatural(p.periodoInicio,actual.contexto.frecuencia).fin<fechaMexico(clock()))))throw new HttpError(409,'ANTECEDENTES_INICIALES_FALTANTES','Registra los antecedentes documentados de los periodos anteriores ya concluidos, o elige comenzar en un bloque nuevo. Los que todavía no terminan deberán documentarse antes del primer envío.');
+        if(acumulaciones?.some(a=>a.periodos.some(p=>p.valor===null&&periodoNatural(p.periodoInicio,actual.contexto.frecuencia).fin<fechaActual)))throw new HttpError(409,'ANTECEDENTES_INICIALES_FALTANTES','Registra los antecedentes documentados de los periodos anteriores ya concluidos, o elige comenzar en un bloque nuevo. Los que todavía no terminan deberán documentarse antes del primer envío.');
         await client.query(`INSERT INTO activaciones_indicador (indicador_id, metodologia_id, primer_periodo, creado_por)
           VALUES ($1,$2,$3::date,$4)`, [id, data.metodologiaId, data.primerPeriodo, actorId]);
         await client.query('UPDATE indicadores SET activo = true, actualizado_en = now() WHERE id = $1', [id]);

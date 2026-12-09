@@ -1,3 +1,4 @@
+import {fechaOperacion,relojIndicador} from '../../../shared/indicadores-prueba.js';
 import type {Pool,PoolClient} from 'pg';
 import {randomUUID,createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
@@ -29,7 +30,7 @@ async function contexto(db:DB,d:Destino,u:Usuario,lock=false){
  if(!m||!v||!inicioPeriodoValido(d.periodoInicio,m.contexto.frecuencia))throw new HttpError(422,'EVIDENCIA_NO_APLICABLE','Selecciona una variable activa con rectificación por solapamiento y su periodo natural exigible.');
  if(u.rol==='captura'&&(!u.dependencia_id||!responsableVariable(v,u.dependencia_id)))throw new HttpError(403,'VARIABLE_AJENA','La variable no está asignada a tu dependencia.');
  const hoy=(await db.query<{hoy:string}>("SELECT to_char(now() AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD') AS hoy")).rows[0]!.hoy;
- return{m,v,hoy,activo:i.activo,fin:periodoNatural(d.periodoInicio,m.contexto.frecuencia).fin};
+ return{m,v,hoy:fechaOperacion(await relojIndicador(db,d.indicadorId),hoy),activo:i.activo,fin:periodoNatural(d.periodoInicio,m.contexto.frecuencia).fin};
 }
 async function auditar(db:DB,actor:string,entidad:string,id:string,data:unknown){await db.query(`INSERT INTO auditoria_configuracion(actor_id,entidad,registro_id,accion,antes,despues) VALUES($1,$2,$3,'crear',NULL,$4::jsonb)`,[actor,entidad,id,JSON.stringify(data)]);}
 function errorDB(e:unknown):never{if(['42P01','42703'].includes((e as{code?:string}).code??''))throw new HttpError(503,'EVIDENCIAS_NO_CONFIGURADAS','Falta aplicar SQL 015 para evidencias y conciliación.');throw e;}

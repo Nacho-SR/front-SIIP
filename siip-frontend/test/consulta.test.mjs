@@ -23,6 +23,19 @@ before(async () => {
   ({ useAuthStore } = await vite.ssrLoadModule('/src/store/auth.store.ts'));
   for (const route of router.getRoutes()) if (route.components) route.components.default = { render: () => null };
 });
+test('un corte futuro autorizado para pruebas se conserva al consultar resultados',async()=>{
+ const maximo=String(Number(modelo.ultimoCorteCerrado().slice(0,4))+2)+'-12';
+ const elegido=maximo.slice(0,4)+'-11',solicitudes=[];
+ api.defaults.adapter=async config=>{
+  solicitudes.push(config);
+  return{status:200,headers:{},config,data:config.url==='/consulta/indicadores'?{indicadores:fichasPrueba()}:{resultados:[],maximoCorte:maximo}};
+ };
+ const {state}=await vista();await state.cargarCatalogo();assert.equal(state.corteMaximo,maximo);
+ state.periodoElegido=elegido;await setImmediate();await state.cargarCatalogo();
+ assert.equal(state.periodoElegido,elegido);assert.equal(state.periodoActivo,elegido);
+ assert.equal(solicitudes.filter(c=>c.url==='/operacion/resultados').at(-1).params.corte,elegido);
+});
+
 test('la presentación decimal conserva los 32 dígitos y las fracciones sin pasar por Number',async()=>{
  const {formatearDecimal}=await vite.ssrLoadModule('/src/core/formatearDecimal.ts');
  assert.equal(formatearDecimal('12345678901234567890.123456789012'),'12,345,678,901,234,567,890.123456789012');
@@ -67,17 +80,6 @@ async function vista(preparar) {
   return { state, html };
 }
 
-test('demostración muestra la publicación ficticia del periodo simulado y avisa que no acredita documentos', async () => {
-  const {html,state}=await vista(s=>{
-    s.modoDemostracion=true;
-    s.corteMaximo='2028-01';s.periodoElegido='2028-01';
-    s.indicadoresCatalogo=[{...fichasPrueba()[0],frecuencia:'Anual'}];
-    s.resultadosOficiales=[{indicadorClave:s.indicadoresCatalogo[0].clave,periodoInicio:'2028-01-01',valor:'75',semaforo:'amarillo',versionPublicacion:'1',metodologiaVersion:1}];
-  });
-  assert.match(html,/Demostración: datos ficticios/);
-  assert.equal(state.indicadores[0].valorValidado,75);
-  assert.equal(state.indicadores[0].semaforo,'amarillo');
-});
 
 test('el corte mensual resuelve periodos naturales de las cuatro frecuencias', () => {
   for (const [corte, trimestral, semestral, anual] of [

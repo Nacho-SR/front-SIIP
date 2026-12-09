@@ -63,6 +63,7 @@ export async function indicatorsRoutes(
   app: FastifyInstance,
   options: {
     repository?: IndicatorsRepository;
+    pruebasHabilitadas?: boolean;
   }
 ) {
 
@@ -79,6 +80,8 @@ export async function indicatorsRoutes(
     'onRequest',
     requireRoles('administrador')
   );
+
+  app.addHook('preHandler',async req=>{if(options.pruebasHabilitadas===false && (req.body as {esPrueba?:boolean}|undefined)?.esPrueba)throw new HttpError(403,'PRUEBAS_NO_PERMITIDAS','No se pueden crear o editar indicadores de prueba en producción.');});
 
   // ==========================================
   // SIN POSTGRESQL CONFIGURADO

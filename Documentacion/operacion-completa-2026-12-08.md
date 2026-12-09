@@ -57,36 +57,11 @@ El cierre gris es un registro de incumplimiento separado de las publicaciones nu
 
 Cada PDF admite hasta **20 MiB (20 971 520 bytes)**. Se comprueba cabecera, estructura, páginas, ausencia de contraseña, JavaScript y archivos incrustados; la validación se ejecuta en un hilo de trabajo con límites de tiempo/memoria. Esto no constituye un servicio antivirus. Se conserva el archivo original y su SHA-256; la descarga comprueba su integridad y fuerza adjunto privado. Las cargas/versiones/auditoría se confirman en transacciones; si fallan antes de confirmar, se intenta retirar el objeto nuevo. Si la confirmación queda incierta, se conserva y registra la clave para conciliación técnica.
 
-## Recorrido de demostración sin documentos
+## Recorrido temporal de pruebas — actualizado 09/12/2026
 
-Por solicitud posterior del usuario, `npm run dev:demo` en `siip-backend` inicia
-un recorrido local separado del arranque normal. Detener antes el backend con
-Ctrl+C; el frontend se inicia como siempre. No requiere migraciones ni editar `.env`.
+El arranque `dev:demo` fue retirado por solicitud expresa. Usar `npm run dev` y el calendario compartido por ficha de prueba de DEC-058. Las instrucciones anteriores de reloj global 2028 y cuentas exclusivas QA dejan de estar vigentes. Los datos ficticios anteriores se conservan, sin convertirlos automáticamente a fichas marcadas.
 
-Este arranque simula **15 de enero de 2028** para Captura/Reportes y permite presentar las fichas **SIIP.99.F99.001–999**. Solo acepta las
-cuentas QA8DIC26 (`qa.siip.a/b/c/sin/revision/consulta.20261208@example.test`, con un
-único nombre entre las barras); conserva sus contraseñas actuales. No permite
-modificar fichas de otras claves, ni operar con cuentas reales. Exige development,
-escucha local y base SIIP en localhost:5432. Las cifras y publicaciones de prueba
-se guardan realmente en esa base, conservando auditoría y versiones.
-
-Para presentar: Captura A/B/C registra las variables de un indicador PRUEBA activo
-no acumulable y sin rectificación; Revisión abre el envío, consulta el cálculo y
-valida conjuntamente; Consulta ve la publicación en el corte simulado. Usar, por
-ejemplo, los casos 001–010 o 013 (cociente). No cambiar las claves para eludir
-restricciones. La vista de Revisión y Consulta advierte que es una demostración.
-
-No se exigen PDF donde la metodología ya permite operar sin ellos; no se falsifican
-evidencias ni conciliaciones. La rectificación de solapamientos sigue requiriendo
-PDF y R2; antecedentes ausentes y aportaciones incompletas conservan sus controles.
-No se ejecuta el trabajo automático de cierres durante este arranque. El reloj del
-sistema, las sesiones y las marcas de auditoría conservan la hora real.
-
-Para volver a operación normal: Ctrl+C y `npm run dev`. Este arranque usa la fecha
-real. Por DEC-057, Revisión valida al completar las aportaciones, sin esperar al cierre. Las publicaciones ficticias persisten, pero
-no aparecen en los cortes reales anteriores a su periodo. No usar la demostración
-con información oficial. Se comprueba con pruebas sin conexión a PostgreSQL; no se
-ejecutó un nuevo recorrido persistido ni se configuró R2 con este cambio.
+Ver [guía del calendario por indicador](calendario-indicadores-prueba.md) y [elementos que retirar antes de producción](temporales-pruebas-produccion.md). La validación inmediata de DEC-057 continúa vigente también para las fichas normales. No se omiten PDF, fuentes ni antecedentes obligatorios.
 
 ## Qué falta para Cloudflare R2
 

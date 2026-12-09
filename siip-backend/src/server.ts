@@ -3,7 +3,6 @@ import { config } from 'dotenv';
 
 import { buildApp } from './app.js';
 import { envSchema } from './env.js';
-import { configurarDemo } from './shared/demo.js';
 import { createReferenciasRepository } from './modules/administracion/repositories/referencias.repository.js';
 import { createAntecedentesRepository } from './modules/administracion/repositories/antecedentes.repository.js';
 import { createCierresRepository } from './modules/operacion/repositories/cierres.repository.js';
@@ -113,8 +112,6 @@ if (!result.success) {
 }
 
 const env = result.data;
-const demoFecha = configurarDemo(process.argv.includes('--demo'), env);
-const clock = () => demoFecha ? new Date(demoFecha + 'T18:00:00Z') : new Date();
 const documentStorage=createR2Storage(env);
 
 // ============================================
@@ -125,6 +122,10 @@ const pool = env.DATABASE_URL
   ? createPool(env.DATABASE_URL)
   : undefined;
 const cierres=pool?createCierresRepository(pool,documentStorage):undefined;
+if(pool && env.NODE_ENV==='production'){
+ const pruebas=await pool.query("SELECT id FROM indicadores i WHERE to_jsonb(i)->>'es_prueba'='true' LIMIT 1");
+ if(pruebas.rows.length){await pool.end();throw new Error('TEMP-PRUEBA-001: existen indicadores de prueba. Completa el inventario de limpieza antes de producción.');}
+}
 
 // ============================================
 // CONFIGURACIÓN DE RECUPERACIÓN
@@ -227,13 +228,13 @@ const app = await buildApp(
 
         activaciones:
           createActivacionRepository(pool,undefined,!!documentStorage),
-        bandeja: createBandejaRepository(pool, clock),
+        bandeja: createBandejaRepository(pool),
         consulta: createConsultaRepository(pool),
 
         // ------------------------------------
         // REPORTES
         // ------------------------------------
-        reportesPool: pool, demoFecha,
+        reportesPool: pool,
       }
     : undefined
 );
@@ -266,8 +267,7 @@ app.log.info(
 // MANEJO DE CONEXIONES POSTGRESQL
 // ============================================
 
-if (demoFecha) app.log.warn({fechaSimulada: demoFecha}, 'DEMOSTRACIÓN QA: fecha simulada, cifras ficticias, sin validación documental.');
-if (pool && !demoFecha) {
+if (pool) {
   let pendiente:Promise<unknown>|undefined;
   const actualizarCierres=()=>{
     if(!pendiente)pendiente=cierres!.actualizar().then(r=>{if(r.pendientes.length)app.log.warn({pendientes:r.pendientes},'Hay activaciones que requieren conciliación antes de cerrar.');}).catch(err=>app.log.error({err},'No se pudieron comprobar los cierres de periodo.')).finally(()=>{pendiente=undefined;});
@@ -294,7 +294,6 @@ if (pool && !demoFecha) {
 // CIERRE CONTROLADO DEL SERVIDOR
 // ============================================
 
-if (pool && demoFecha) app.addHook('onClose', async () => { documentStorage?.close?.(); await pool.end(); });
 
 for (
   const signal of ['SIGINT', 'SIGTERM'] as const

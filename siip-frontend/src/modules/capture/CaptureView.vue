@@ -3,6 +3,8 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import axios from 'axios';
 import api from '../../core/api';
+import CalendarioIndicadorPrueba from '../../components/CalendarioIndicadorPrueba.vue';
+import type {CalendarioPrueba} from '../admin/data/admin.store';
 import ListaPaginada from '../../components/ListaPaginada.vue';
 import HistorialRevisiones from '../../components/HistorialRevisiones.vue';
 import { useDialogFocus } from '../../core/useDialogFocus';
@@ -19,6 +21,7 @@ interface VariableAsignada {
     consolidacion?:'suma'|'rectificacion';modoAcumulacion?:'dato_periodo'|'total_acumulado';
 }
 interface IndicadorAsignado {
+    calendarioPrueba?:CalendarioPrueba;
     tieneReferenciasFijas?: boolean;
     id: string;
     clave: string;
@@ -134,13 +137,14 @@ async function elegirPdf(i: IndicadorAsignado, event: Event) {
 }
 
 function pendienteDeEnvio(i: IndicadorAsignado) {
-    const r = reporteActual(i.id), hoy = bandeja.value?.fechaServidor;
+    const r = reporteActual(i.id), hoy = i.calendarioPrueba?.fechaActual??bandeja.value?.fechaServidor;
     if (r?.estado === 'observado') return true;
     return !!hoy && i.activo && i.primerPeriodo !== null && i.periodoActual.inicio >= i.primerPeriodo
         && hoy >= i.periodoActual.inicio && hoy <= i.periodoActual.fin
         && !r;
 }
 const porEnviar = computed(() => indicadores.value.filter(pendienteDeEnvio));
+const indicadoresPrueba=computed(()=>bandeja.value?.indicadores.filter(i=>i.activo&&i.calendarioPrueba)??[]);
 const reportesConocidos = computed(() => [...new Map([...historial.value, ...misReportes.value].map(r=>[r.id,r])).values()]);
 const observadosAnteriores = computed(() => reportesConocidos.value.filter(r=>r.estado==='observado' && !bandeja.value?.indicadores.some(i=>i.id===r.indicadorId&&i.periodoActual.inicio===r.periodoInicio)));
 const observadosFiltrados = computed(()=>observadosAnteriores.value.filter(r=>(!busqueda.value || normalizar([r.indicadorClave,r.indicadorNombre,...r.variables.map(v=>v.descripcion)].join(' ')).includes(normalizar(busqueda.value))) && (!agrupacion.value || bandeja.value?.indicadores.find(i=>i.id===r.indicadorId)?.agrupacion===agrupacion.value)));
@@ -186,7 +190,7 @@ const reporteActual = (id: string) => misReportes.value.find(r => r.indicadorId 
 const estado = (id: string): EstadoEnvio => estados[id] ?? { enviando: false, enviado: false, error: '', mensaje: '' };
 const formatearFecha = (f: string) => f.split('-').reverse().join('/');
 function puedeCapturar(i: IndicadorAsignado) {
-    const r = reporteActual(i.id), hoy = bandeja.value?.fechaServidor;
+    const r = reporteActual(i.id), hoy = i.calendarioPrueba?.fechaActual??bandeja.value?.fechaServidor;
     return reportesComprobados.value && !!hoy && i.activo && i.primerPeriodo !== null && i.periodoActual.inicio >= i.primerPeriodo
         && hoy >= i.periodoActual.inicio && hoy <= i.periodoActual.fin
         && (!r || (r.estado === 'observado' && r.puedeCorregir && versiones[claveFormulario(i.id)] === r.version));
@@ -410,6 +414,11 @@ onUnmounted(() => { ++solicitud; ++solicitudHistorial; controlador?.abort(); con
           <p class="calendar-reference">Referencia: <strong>{{ formatearFecha(bandeja.fechaServidor) }}</strong> · {{ bandeja.zonaHoraria }}</p>
         </div>
 
+        <details v-if="indicadoresPrueba.length" class="test-calendars">
+          <summary>Calendarios de prueba · {{ indicadoresPrueba.length }}</summary>
+          <p>También puedes cambiar la fecha después de enviar o cerrar un periodo. Los datos guardados se conservan.</p>
+          <div><button v-for="i in indicadoresPrueba" :key="i.id" type="button" class="btn-secundario" @click="abrirCaptura(i.id)">{{ i.clave }} · {{ i.calendarioPrueba?.fechaActual }} · Cambiar fecha</button></div>
+        </details>
         <div class="capture-tabs" role="tablist" aria-label="Envíos de indicadores" @keydown="moverPestanas">
           <button v-for="tab in pestanas" :id="'captura-tab-' + tab.id" :key="tab.id" type="button" role="tab"
             :aria-selected="pestana === tab.id" :aria-controls="'captura-panel-' + tab.id" :tabindex="pestana === tab.id ? 0 : -1"
@@ -436,7 +445,7 @@ onUnmounted(() => { ++solicitud; ++solicitudHistorial; controlador?.abort(); con
           <ListaPaginada :elementos="porEnviar" nombre="capturas disponibles" v-slot="{ filas }">
             <div class="indicator-list">
               <button v-for="indicador in filas" :id="'captura-indicador-' + indicador.id" :key="indicador.id" type="button" class="indicator-card indicator-summary capture-row" aria-haspopup="dialog" @click="abrirCaptura(indicador.id)">
-                <div class="indicator-title"><span class="indicator-key">{{ indicador.clave }}</span><h3>{{ indicador.nombre }}</h3><p>{{ indicador.frecuencia }} · {{ indicador.variables.length }} variables</p><p v-if="reporteActual(indicador.id)?.motivoRevision">{{ reporteActual(indicador.id)?.motivoRevision }}</p></div>
+                <div class="indicator-title"><span class="indicator-key">{{ indicador.clave }}</span><span v-if="indicador.calendarioPrueba" class="status-badge pendiente">Prueba · {{ indicador.calendarioPrueba.fechaActual }}</span><h3>{{ indicador.nombre }}</h3><p>{{ indicador.frecuencia }} · {{ indicador.variables.length }} variables</p><p v-if="reporteActual(indicador.id)?.motivoRevision">{{ reporteActual(indicador.id)?.motivoRevision }}</p></div>
                 <div class="summary-action"><span class="status-badge" :class="reporteActual(indicador.id)?.estado === 'observado' ? 'observado' : 'pendiente'">{{ reporteActual(indicador.id)?.estado === 'observado' ? 'Con observaciones' : 'Por capturar' }}</span><span class="period-label">Cierra el {{ formatearFecha(indicador.periodoActual.fin) }}</span><span v-if="reporteActual(indicador.id)?.estado==='observado' && !reporteActual(indicador.id)?.puedeCorregir" class="period-label">Corrección bloqueada</span><span class="open-label">{{ reporteActual(indicador.id)?.estado==='observado' && !reporteActual(indicador.id)?.puedeCorregir ? 'Ver observación' : 'Abrir captura' }} →</span></div>
               </button>
             </div>
@@ -501,6 +510,7 @@ onUnmounted(() => { ++solicitud; ++solicitudHistorial; controlador?.abort(); con
     <div v-if="capturaSeleccionada" class="modal-backdrop" @click.self="cerrarModal">
       <section ref="dialogo" class="capture-dialog" role="dialog" aria-modal="true" aria-labelledby="titulo-captura" tabindex="-1">
         <header class="modal-heading"><div><p class="indicator-key">{{ capturaSeleccionada.clave }}</p><h2 id="titulo-captura">{{ capturaSeleccionada.nombre }}</h2><p>{{ capturaSeleccionada.frecuencia }} · {{ bandeja?.dependencia.nombre }}</p></div><button type="button" class="btn-secundario" aria-label="Cerrar captura" :disabled="estado(capturaSeleccionada.id).enviando" @click="cerrarModal">Cerrar</button></header>
+        <CalendarioIndicadorPrueba v-if="capturaSeleccionada.calendarioPrueba" :indicador-id="capturaSeleccionada.id" :calendario="capturaSeleccionada.calendarioPrueba" :disabled="cargando||estado(capturaSeleccionada.id).enviando" @actualizar="actualizarVista" />
         <section class="documentary-info" aria-label="Ficha del indicador">
           <p v-if="cargandoFicha" role="status">Consultando ficha del indicador…</p>
           <div v-if="errorFicha" role="alert"><p>{{ errorFicha }}</p><button type="button" class="btn-secundario" @click="cargarFicha(capturaSeleccionada.id)">Reintentar ficha</button></div>
@@ -555,6 +565,8 @@ onUnmounted(() => { ++solicitud; ++solicitudHistorial; controlador?.abort(); con
 </template>
 
 <style scoped>
+.test-calendars{margin:0 0 24px;padding:16px;border:1px solid var(--siip-line);border-radius:var(--siip-radius-panel);background:var(--siip-surface)}
+.test-calendars summary{cursor:pointer;font-weight:600}.test-calendars p{font-size:13px;line-height:1.6;color:var(--siip-muted);margin:12px 0}.test-calendars>div{display:flex;flex-wrap:wrap;gap:12px}.test-calendars button{max-width:100%;white-space:normal;text-align:left;overflow-wrap:anywhere}
 .observed-previous{margin-top:24px}.observed-previous>p{color:var(--siip-muted);font-size:14px;line-height:1.6}.observed-card{margin:12px 0}.history-filters{margin-bottom:16px}
 .capture-row{width:100%;font:inherit;text-align:left;color:inherit;background:var(--siip-surface)}.open-label{font-size:13px;color:var(--siip-action)}
 .modal-backdrop{position:fixed;inset:0;z-index:1000;background:#18222b88;display:flex;align-items:center;justify-content:center;padding:24px}.capture-dialog{width:min(900px,100%);max-height:calc(100dvh - 48px);overflow-y:auto;background:var(--siip-surface);border-radius:var(--siip-radius-modal);box-shadow:0 20px 70px #0003;overflow-wrap:anywhere}.modal-heading{position:sticky;top:0;z-index:1;background:var(--siip-surface);display:flex;align-items:flex-start;justify-content:space-between;gap:24px;padding:24px;border-bottom:1px solid var(--siip-line)}.modal-heading>button{flex-shrink:0;white-space:nowrap}.modal-heading p{margin:4px 0;font-size:14px}.documentary-info{padding:20px 24px}.documentary-info dl{display:grid;grid-template-columns:1fr 1fr;gap:16px}.documentary-info dt{font-size:13px;font-weight:650}.documentary-info dd{font-size:14px;line-height:1.6;margin:4px 0 0;color:var(--siip-muted)}.documentary-info dl>div:nth-child(-n+2){grid-column:1/-1}.pdf-temporal{margin-top:20px;border:1px solid var(--siip-line);border-radius:var(--siip-radius-control);padding:16px}.pdf-temporal label{display:grid;gap:8px;font-size:14px}.pdf-temporal p{font-size:13px;color:var(--siip-muted)}.pdf-temporal input{max-width:100%}.modal-content{border-top:0}

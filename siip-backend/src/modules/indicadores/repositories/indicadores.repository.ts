@@ -1,5 +1,6 @@
 
 import type { Pool } from 'pg';
+import {columnasPruebaSQL,calendarioPrueba,type RelojPrueba} from '../../../shared/indicadores-prueba.js';
 
 import { HttpError } from '../../../shared/http-error.js';
 
@@ -44,7 +45,7 @@ export interface IndicatorsRepository {
 // TIPOS INTERNOS
 // ============================================
 
-type Row = Record<string, unknown> & {
+type Row = Record<string, unknown> & RelojPrueba & {
   id: string;
   consecutivo: string;
   agrupacion: string;
@@ -76,6 +77,7 @@ const entries = Object.entries(
 const select = `
   SELECT
     i.*,
+    ${columnasPruebaSQL},
     i.id::text AS id,
     i.consecutivo::text AS consecutivo,
     g.codigo || '. ' || g.nombre AS agrupacion,
@@ -98,6 +100,7 @@ function indicator(row: Row): Indicator {
   return {
     id: row.id,
     activo: row.activo,
+    ...(row.esPrueba?{esPrueba:true,calendarioPrueba:calendarioPrueba(row)}:{}),
 
     campos: {
       ...Object.fromEntries(
@@ -278,7 +281,7 @@ export function createIndicatorsRepository(
 
         // 3. Preparar columnas y parámetros
 
-        const params = [
+        const params: unknown[] = [
           family.id,
           ...entries.map(([key]) => data[key])
         ];
@@ -291,6 +294,9 @@ export function createIndicatorsRepository(
           .map((_, index) => `$${index + 1}`)
           .join(', ');
 
+        const cantidad=params.length;
+        if(data.esPrueba)params.push(true,data.fechaAltaPrueba);
+
         // 4. Insertar indicador
 
         const inserted = await client.query<{
@@ -299,9 +305,9 @@ export function createIndicatorsRepository(
           `
           INSERT INTO indicadores (
             familia_id,
-            ${columns}
+            ${columns}${data.esPrueba?',es_prueba,fecha_alta_prueba,fecha_actual_prueba':''}
           )
-          VALUES (${placeholders})
+          VALUES (${placeholders}${data.esPrueba?`,$${cantidad+1},$${cantidad+2}::date,$${cantidad+2}::date`:''})
           RETURNING id::text
           `,
           params
@@ -393,6 +399,7 @@ export function createIndicatorsRepository(
         }
 
         const before = indicator(beforeRow);
+        if((before.esPrueba??false)!==data.esPrueba || (before.calendarioPrueba?.fechaAlta??null)!==data.fechaAltaPrueba)throw new HttpError(409,'CLASIFICACION_PRUEBA_INMUTABLE','La marca y fecha de alta de prueba se fijan al crear el indicador. Crea otro para cambiar ese escenario.');
 
         // 2. Comprobar familia y agrupación
 
@@ -658,6 +665,8 @@ export function createIndicatorsRepository(
             actorId
           ]
         );
+
+        if(before.esPrueba)await client.query('UPDATE activaciones_indicador SET fecha_desactivacion_prueba=$2::date WHERE indicador_id=$1 AND desactivado_en=now()',[id,before.calendarioPrueba!.fechaActual]);
 
         // 5. Obtener indicador actualizado
 

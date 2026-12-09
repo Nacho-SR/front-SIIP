@@ -1,6 +1,10 @@
 import { reactive } from 'vue';
 import api from '../../../core/api';
+export interface CalendarioPrueba {fechaAlta:string;fechaActual:string;version:number}
+export interface OpcionesPrueba {esPrueba:boolean;fechaAltaPrueba:string|null}
 export interface IndicadorAdmin {
+  esPrueba?:boolean;
+  calendarioPrueba?:CalendarioPrueba|null;
   id: string;
   campos: Record<string, string>;
   activo: boolean;
@@ -23,9 +27,9 @@ export async function refrescarAdmin() {
   } finally { adminState.cargando = false; }
 }
 
-export async function guardarIndicador(campos: Record<string, string>) {
+export async function guardarIndicador(campos: Record<string, string>, prueba?:OpcionesPrueba) {
   const { consecutivo: _consecutivo, ...datos } = campos;
-  const { data } = await api.post<IndicadorAdmin>('/administracion/indicadores', datos);
+  const { data } = await api.post<IndicadorAdmin>('/administracion/indicadores', {...datos,...prueba});
   adminState.indicadores.unshift(data);
   return data;
 }
@@ -38,7 +42,8 @@ export async function obtenerIndicadorAdmin(id: string): Promise<IndicadorAdmin>
 
 export async function actualizarIndicador(
   id: string,
-  campos: Record<string, string>
+  campos: Record<string, string>,
+  prueba?:OpcionesPrueba
 ) {
   const {
     consecutivo: _consecutivo,
@@ -47,7 +52,7 @@ export async function actualizarIndicador(
 
   const { data } = await api.patch<IndicadorAdmin>(
     `/administracion/indicadores/${encodeURIComponent(id)}`,
-    datos
+    {...datos,...prueba}
   );
 
   const index = adminState.indicadores.findIndex(

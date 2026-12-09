@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import {columnasPruebaSQL,calendarioPrueba,fechaOperacion,type RelojPrueba} from '../../../shared/indicadores-prueba.js';
 import { operandosCalculo } from '../../indicadores/schemas/regla-configurable.schema.js';
 import { HttpError } from '../../../shared/http-error.js';
 import type { BandejaCaptura, IndicadorAsignado, VariableAsignada } from '../schemas/bandeja.schema.js';
@@ -9,7 +10,7 @@ import type { ReglaMetodologia } from '../../indicadores/schemas/metodologia.sch
 export interface BandejaRepository {
   find(dependenciaId: string): Promise<BandejaCaptura>;
 }
-type AssignedRow = Omit<IndicadorAsignado, 'id' | 'variables' | 'periodoActual'> & Omit<VariableAsignada, 'id'> & {
+type AssignedRow = RelojPrueba & Omit<IndicadorAsignado, 'id' | 'variables' | 'periodoActual'> & Omit<VariableAsignada, 'id'> & {
   indicadorId: string; variableId: string; regla?: ReglaMetodologia | null; tipoVariable?: string | null;
 };
 
@@ -25,7 +26,7 @@ export function createBandejaRepository(pool: Pool, clock = () => new Date()): B
         if (!dependencia) throw new HttpError(403, 'DEPENDENCIA_NO_DISPONIBLE', 'Tu dependencia no está disponible. Contacta a Administración.');
         // La dependencia proviene de la sesión; el filtro también limita las variables de indicadores compartidos.
         const result = await pool.query<AssignedRow>(`
-          SELECT i.id::text AS "indicadorId", i.codigo AS clave, i.nombre,
+          SELECT ${columnasPruebaSQL},i.id::text AS "indicadorId", i.codigo AS clave, i.nombre,
             g.codigo || '. ' || g.nombre AS agrupacion, f.codigo || '. ' || f.nombre AS familia,
             i.periodicidad AS frecuencia, i.activo,
             to_char(a.primer_periodo, 'YYYY-MM-DD') AS "primerPeriodo",
@@ -56,7 +57,8 @@ export function createBandejaRepository(pool: Pool, clock = () => new Date()): B
               agrupacion: row.agrupacion, familia: row.familia, frecuencia: row.frecuencia,
               activo: row.activo, primerPeriodo: row.primerPeriodo,
               tieneReferenciasFijas: row.regla?.tipo === 'configurable' && Object.values(operandosCalculo(row.regla.calculo)).some(o => o.origen === 'referencia'),
-              periodoActual: periodoNatural(fechaServidor, row.frecuencia), variables: [] };
+              ...(row.esPrueba?{calendarioPrueba:calendarioPrueba(row)!}:{}),
+              periodoActual: periodoNatural(fechaOperacion(row,fechaServidor), row.frecuencia), variables: [] };
             indicadores.set(indicador.id, indicador);
           }
           indicador.variables.push({ id: row.variableId, codigo: row.codigo, descripcion: row.descripcion,

@@ -416,7 +416,7 @@ onMounted(() => {
             </td>
 
             <td>
-              {{ indicador.campos.nombre }}
+              {{ indicador.campos.nombre }}<small v-if="indicador.esPrueba" class="estado">Prueba · retirar antes de producción</small>
             </td>
 
             <td>

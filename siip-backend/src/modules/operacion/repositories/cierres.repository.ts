@@ -1,3 +1,4 @@
+import {fechaPruebaSQL,columnasPruebaSQL,fechaOperacion,type RelojPrueba} from '../../../shared/indicadores-prueba.js';
 import type {Pool,PoolClient} from 'pg';
 import {createHash,randomUUID} from 'node:crypto';
 import {HttpError} from '../../../shared/http-error.js';
@@ -26,12 +27,12 @@ export function createCierresRepository(pool:Pool,storage?:DocumentStorage,onLim
   async actualizar(indicadorIds?:string[]){
    try{
     const hoy=(await pool.query<{hoy:string}>("SELECT to_char(now() AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD') AS hoy")).rows[0]!.hoy;
-    const activaciones=(await pool.query<{id:string;indicadorId:string;metodologiaId:string;primerPeriodo:string;desactivadoEn:string|null;contexto:unknown;regla:unknown}>(`
+    const activaciones=(await pool.query<{id:string;indicadorId:string;metodologiaId:string;primerPeriodo:string;fechaReferencia?:string;desactivadoEn:string|null;contexto:unknown;regla:unknown}>(`
       SELECT a.id::text,a.indicador_id::text AS "indicadorId",a.metodologia_id::text AS "metodologiaId",to_char(a.primer_periodo,'YYYY-MM-DD') AS "primerPeriodo",
-       to_char(a.desactivado_en AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD') AS "desactivadoEn",m.contexto,
+       CASE WHEN to_jsonb(i)->>'es_prueba'='true' THEN coalesce(to_jsonb(a)->>'fecha_desactivacion_prueba',to_char(a.desactivado_en AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD')) ELSE to_char(a.desactivado_en AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD') END AS "desactivadoEn",to_char(coalesce(${fechaPruebaSQL},$1::date),'YYYY-MM-DD') AS "fechaReferencia",m.contexto,
        CASE WHEN m.tipo='configurable' THEN to_jsonb(m)->'configuracion' ELSE jsonb_build_object('tipo',m.tipo,'numeradorId',m.numerador_id::text,'denominadorId',m.denominador_id::text,'amarilloDesde',m.amarillo_desde,'verdeDesde',m.verde_desde) END AS regla
-      FROM activaciones_indicador a JOIN metodologias_indicador m ON m.id=a.metodologia_id
-      WHERE a.primer_periodo<$1::date AND ($2::bigint[] IS NULL OR a.indicador_id=ANY($2::bigint[])) ORDER BY a.id`,[hoy,indicadorIds??null])).rows;
+      FROM activaciones_indicador a JOIN metodologias_indicador m ON m.id=a.metodologia_id JOIN indicadores i ON i.id=a.indicador_id
+      WHERE a.primer_periodo<coalesce(${fechaPruebaSQL},$1::date) AND ($2::bigint[] IS NULL OR a.indicador_id=ANY($2::bigint[])) ORDER BY a.id`,[hoy,indicadorIds??null])).rows;
     const existentes=new Set((await pool.query<{clave:string}>(`SELECT indicador_id::text||':'||to_char(periodo_inicio,'YYYY-MM-DD') AS clave FROM cierres_periodo WHERE ($1::bigint[] IS NULL OR indicador_id=ANY($1::bigint[]))`,[indicadorIds??null])).rows.map(r=>r.clave));
     let nuevos=0,incumplidos=0;const pendientes:{activacionId:string;indicadorId:string;motivo:string}[]=[];
     for(const a of activaciones){
@@ -40,10 +41,12 @@ export function createCierresRepository(pool:Pool,storage?:DocumentStorage,onLim
      const contexto=ctx.data,ids=idsPeriodicos(r.data);
      const obligaciones=contexto.variables.filter(v=>ids.includes(v.id)).map(v=>({variableId:v.id,dependenciaIds:responsablesVariable(v)}));
      if(!ids.length||obligaciones.length!==ids.length||obligaciones.some(o=>!o.dependenciaIds.length)||!inicioPeriodoValido(a.primerPeriodo,contexto.frecuencia)){pendientes.push({activacionId:a.id,indicadorId:a.indicadorId,motivo:'Faltan obligaciones, responsables o un inicio natural comprobado.'});continue;}
-     for(const p of periodosCerrados(a.primerPeriodo,contexto.frecuencia,hoy,a.desactivadoEn)){
+     for(const p of periodosCerrados(a.primerPeriodo,contexto.frecuencia,a.fechaReferencia??hoy,a.desactivadoEn)){
       if(existentes.has(a.indicadorId+':'+p.inicio))continue;
+      if(nuevos>=60){pendientes.push({activacionId:a.id,indicadorId:a.indicadorId,motivo:'Cierres pendientes del siguiente lote automático.'});return {fechaServidor:hoy,nuevos,incumplidos,pendientes};}
       const db=await pool.connect();try{
-       await db.query('BEGIN');await db.query('SELECT id FROM indicadores WHERE id=$1 FOR UPDATE',[a.indicadorId]);
+       await db.query('BEGIN');const vigente=(await db.query<RelojPrueba>(`SELECT id,${columnasPruebaSQL} FROM indicadores i WHERE id=$1 FOR UPDATE`,[a.indicadorId])).rows[0];
+       if(vigente&&p.fin>=fechaOperacion(vigente,hoy)){await db.query('COMMIT');continue;}
        if((await db.query('SELECT id FROM cierres_periodo WHERE indicador_id=$1 AND periodo_inicio=$2::date',[a.indicadorId,p.inicio])).rows.length){await db.query('COMMIT');continue;}
        const publicado=(await db.query('SELECT id FROM resultados_indicadores WHERE indicador_id=$1 AND periodo_inicio=$2::date',[a.indicadorId,p.inicio])).rows.length>0;
        const rows=(await db.query<{dependenciaId:string;estado:string;valores:Record<string,string>}>(`SELECT dependencia_id::text AS "dependenciaId",estado,valores FROM reportes_operativos WHERE indicador_id=$1 AND periodo_inicio=$2::date AND metodologia_id=$3`,[a.indicadorId,p.inicio,a.metodologiaId])).rows;

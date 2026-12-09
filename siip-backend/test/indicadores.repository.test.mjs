@@ -29,7 +29,8 @@ test('la ficha y su auditoría se confirman juntas; la inserción usa parámetro
   const f = fixture();
   const saved = await f.repository.create(fields, '1');
   assert.equal(saved.id, row.id);
-  assert.deepEqual(saved.campos, { ...fields, consecutivo: '130' });
+  const {esPrueba,fechaAltaPrueba,...campos}=fields;
+  assert.deepEqual(saved.campos, { ...campos, consecutivo: '130' });
   const insert = f.calls.find(c => c.sql.includes('INSERT INTO indicadores'));
   assert.equal(insert.params[0], '35');
   assert.doesNotMatch(insert.sql, /activo|consecutivo|creado_en/);

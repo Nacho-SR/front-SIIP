@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyError } from 'fastify';
+import {columnasPruebaSQL,calendarioPrueba,fechaOperacion,fechaPruebaSQL,relojIndicador,type RelojPrueba} from '../../shared/indicadores-prueba.js';
 import type { Pool, PoolClient } from 'pg';
 import type { z } from 'zod';
 import { Decimal } from 'decimal.js';
@@ -15,10 +16,9 @@ import { comprobarFuentes, resolverFuentes, fuentesLectura } from './repositorie
 import { fuentesEvaluacionSchema, type FuentesEvaluacion } from './schemas/fuentes.schema.js';
 import {responsableVariable} from '../indicadores/services/variables.service.js';
 import {leerConciliaciones,conciliacionesVigentes} from './repositories/evidencias.repository.js';
-import { esFichaDemo } from '../../shared/demo.js';
 import { cambiosAuditados } from './services/historial.service.js';
 type DB = Pool | PoolClient;
-type Reporte = {
+type Reporte = RelojPrueba & {
     id: string;
     indicador_id: string;
     dependencia_id: string;
@@ -44,7 +44,7 @@ type Reporte = {
     fuentes_calculo?: unknown;
     evidencias?:Record<string,string>;
 };
-const columnas = `r.id::text, r.indicador_id::text, r.dependencia_id::text,
+const columnas = `${columnasPruebaSQL},r.id::text, r.indicador_id::text, r.dependencia_id::text,
   to_char(r.periodo_inicio,'YYYY-MM-DD') AS periodo_inicio, r.metodologia_id::text, r.version,
   r.valores, r.observaciones, r.estado, r.creado_por::text, r.creado_en,
   r.revisado_por::text, r.revisado_en, r.motivo_revision, r.actualizado_en,
@@ -54,16 +54,16 @@ const columnas = `r.id::text, r.indicador_id::text, r.dependencia_id::text,
 const tablas = `FROM reportes_operativos r JOIN indicadores i ON i.id=r.indicador_id
   JOIN dependencias d ON d.id=r.dependencia_id LEFT JOIN metodologias_indicador m ON m.id=r.metodologia_id`;
 const duracion = (f: string) => `CASE ${f} WHEN 'Trimestral' THEN 3 WHEN 'Semestral' THEN 6 WHEN 'Anual' THEN 12 ELSE 1 END`;
-async function fechaRealServidor(db: DB) {
+async function fechaServidor(db: DB) {
     return (await db.query<{
         hoy: string;
     }>(`SELECT to_char(now() AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD') AS hoy`)).rows[0]!.hoy;
 }
 async function bloquearIndicador(db: PoolClient, id: string) {
-    const row = (await db.query<{
+    const row = (await db.query<RelojPrueba & {
         activo: boolean; codigo: string;
         periodicidad: Frecuencia;
-    }>('SELECT activo, periodicidad, codigo FROM indicadores WHERE id=$1 FOR UPDATE', [id])).rows[0];
+    }>(`SELECT activo, periodicidad, codigo,${columnasPruebaSQL} FROM indicadores i WHERE id=$1 FOR UPDATE`, [id])).rows[0];
     if (!row)
         throw new HttpError(404, 'INDICADOR_NO_ENCONTRADO', 'El indicador no existe.');
     return row;
@@ -84,16 +84,16 @@ async function metodologia(db: DB, indicadorId: string, id: string | null): Prom
         throw new HttpError(409, 'METODOLOGIA_HISTORICA_PENDIENTE', 'El envío no tiene una metodología histórica comprobada. Requiere conciliación técnica; no se usará la actual como sustituto.');
     return saved;
 }
-function reporteDTO(r: Reporte, hoy: string, demo = false) {
+function dto(r: Reporte, real: string) {
+    const hoy=fechaOperacion(r,real),cal=calendarioPrueba(r);
     const ctx = r.metodologia_id ? contextoMetodologiaSchema.parse(r.contexto) : null;
     const plazo = ctx ? plazoReporte(r.periodo_inicio, ctx, hoy) : null;
-    return { id: r.id, indicadorId: r.indicador_id, indicadorClave: r.indicadorClave, indicadorNombre: r.indicadorNombre,
+    return { ...(cal?{calendarioPrueba:cal}:{}),id: r.id, indicadorId: r.indicador_id, indicadorClave: r.indicadorClave, indicadorNombre: r.indicadorNombre,
         dependenciaId: r.dependencia_id, dependenciaNombre: r.dependenciaNombre, periodoInicio: r.periodo_inicio,
         valores: r.valores, observaciones: r.observaciones, estado: r.estado, version: r.version,evidencias:r.evidencias??{},
         creadoEn: r.creado_en, actualizadoEn: r.actualizado_en, motivoRevision: r.motivo_revision,
         metodologiaId: r.metodologia_id, metodologiaVersion: r.metodologiaVersion, fechaServidor: hoy,
         periodoFin: plazo?.fin ?? null,
-        modoDemostracion: demo,
         puedeAprobar: !!plazo?.puedeValidar && r.activo && r.estado === 'enviado',
         puedeObservar: r.estado === 'enviado',
         puedeCorregir: !!plazo?.capturaAbierta && r.activo && r.estado === 'observado',
@@ -159,10 +159,8 @@ async function transaccion<T>(pool: Pool, work: (db: PoolClient) => Promise<T>):
     }
 }
 export async function reportesRoutes(app: FastifyInstance, options: {
-    pool?: Pool; demoFecha?: string;
+    pool?: Pool;
 }) {
-    const dto = (r: Reporte, hoy: string) => reporteDTO(r, hoy, !!options.demoFecha);
-    const fechaServidor = async (db: DB) => options.demoFecha ?? await fechaRealServidor(db);
     const manejarError = app.errorHandler;
     app.setErrorHandler<FastifyError>((error, request, reply) => {
         if (['42P01', '42703'].includes(error.code ?? '')) {
@@ -189,7 +187,7 @@ export async function reportesRoutes(app: FastifyInstance, options: {
         if (!dep || !m.contexto.variables.some(v => idsPeriodicos(m.regla).includes(v.id) && responsableVariable(v,dep))) {
             throw new HttpError(403, 'SIN_VARIABLES_ASIGNADAS', 'No tienes entradas periódicas asignadas para este indicador.');
         }
-        if (periodoInicio > await fechaServidor(db)) throw new HttpError(409, 'PERIODO_FUTURO', 'Las fuentes de Captura se consultan desde el inicio del periodo.');
+        if (periodoInicio > fechaOperacion(await relojIndicador(db,indicadorId),await fechaServidor(db))) throw new HttpError(409, 'PERIODO_FUTURO', 'Las fuentes de Captura se consultan desde el inicio del periodo.');
         const fuentes = rows.length ? fuentesConjunto(m, rows) : await resolverFuentes(db, indicadorId, m.id, m.regla, m.contexto, periodoInicio);
         return { indicadorId, periodoInicio, metodologiaId: m.id, conservadas: rows.length > 0, ...fuentesLectura(fuentes, m.contexto, dep) };
     });
@@ -205,16 +203,17 @@ export async function reportesRoutes(app: FastifyInstance, options: {
             throw new HttpError(403, 'DEPENDENCIA_REQUERIDA', 'Tu cuenta necesita una dependencia activa.');
         const id = await transaccion(pool, async (db) => {
             const indicador = await bloquearIndicador(db, datos.indicadorId);
-            if (options.demoFecha && !esFichaDemo(indicador.codigo)) throw new HttpError(403, 'SOLO_FICHA_DEMO', 'La demostración solo modifica fichas SIIP.99.F99.');
             if (!indicador.activo)
                 throw new HttpError(409, 'INDICADOR_INACTIVO', 'El indicador no está activo.');
+            const cal=calendarioPrueba(indicador);
+            if(cal && datos.periodoInicio<cal.fechaAlta)throw new HttpError(422,'FECHA_ANTERIOR_AL_ALTA','El periodo de captura no puede ser anterior al alta del indicador de prueba.');
             const rows = await leerConjunto(db, datos.indicadorId, datos.periodoInicio);
             const existente = rows.find(r => r.dependencia_id === dep);
             const m = await metodologiaPeriodo(db, datos.indicadorId, datos.periodoInicio, rows);
             calcularConjunto(m.regla, m.contexto, []);
             if (!inicioPeriodoValido(datos.periodoInicio, m.contexto.frecuencia))
                 throw new HttpError(422, 'PERIODO_INVALIDO', 'Selecciona un inicio de periodo natural válido.');
-            const hoy = await fechaServidor(db), plazo = plazoReporte(datos.periodoInicio, m.contexto, hoy);
+            const hoy = fechaOperacion(indicador,await fechaServidor(db)), plazo = plazoReporte(datos.periodoInicio, m.contexto, hoy);
             if (!plazo.capturaAbierta)
                 throw new HttpError(409, 'CAPTURA_FUERA_DE_PLAZO', 'La captura está fuera del periodo permitido. Las correcciones posteriores al cierre siguen pendientes de autorización y plazo.');
             const propias = m.contexto.variables.filter(v => responsableVariable(v,dep) && idsPeriodicos(m.regla).includes(v.id));
@@ -273,8 +272,8 @@ export async function reportesRoutes(app: FastifyInstance, options: {
         const hoy = await fechaServidor(pool), actual = request.query.periodo === 'actual', bandeja = request.query.periodo === 'bandeja', anteriores = request.query.periodo === 'anteriores';
         const meses = duracion("COALESCE(m.contexto->>'frecuencia',i.periodicidad)");
         const rows = (await pool.query<Reporte>(`SELECT ${columnas} ${tablas} WHERE r.dependencia_id=$1
-      AND (${bandeja ? "r.estado='observado' OR" : ''} r.periodo_inicio ${actual || bandeja ? '=' : '<'} (date_trunc('year',$2::date) +
-        make_interval(months => ((extract(month from $2::date)::int-1)/(${meses}))*(${meses})))::date)
+      AND (${bandeja ? "r.estado='observado' OR" : ''} r.periodo_inicio ${actual || bandeja ? '=' : '<'} (date_trunc('year',coalesce(${fechaPruebaSQL},$2::date)) +
+        make_interval(months => ((extract(month from coalesce(${fechaPruebaSQL},$2::date))::int-1)/(${meses}))*(${meses})))::date)
       AND ${anteriores ? "r.estado IN ('enviado','aprobado')" : 'true'}
       AND ($3::bigint IS NULL OR r.id < $3::bigint) AND ($4::text IS NULL OR translate(lower(concat_ws(' ',r.id::text,i.codigo,i.nombre)),'áéíóúüñ','aeiouun') LIKE '%' || $4 || '%')
       AND ($5::text IS NULL OR r.estado=$5)
@@ -369,11 +368,10 @@ export async function reportesRoutes(app: FastifyInstance, options: {
             const localizado = await leerReporte(db, request.params.id);
             const indicador = await bloquearIndicador(db, localizado.indicador_id);
             const r = await leerReporte(db, request.params.id, true);
-            if (options.demoFecha && !esFichaDemo(r.indicadorClave)) throw new HttpError(403, 'SOLO_FICHA_DEMO', 'La demostración solo modifica fichas SIIP.99.F99.');
             comprobarVersion(r, datos.version);
             if (r.estado !== 'enviado')
                 throw new HttpError(409, 'REPORTE_NO_REVISABLE', 'El reporte ya fue revisado. Recarga.');
-            const hoy = await fechaServidor(db);
+            const hoy = fechaOperacion(indicador,await fechaServidor(db));
             if (datos.decision === 'observar') {
                 await db.query(`UPDATE reportes_operativos SET estado='observado',version=version+1,revisado_por=$2,
           revisado_en=now(),motivo_revision=$3,actualizado_en=now() WHERE id=$1`, [r.id, actor, datos.motivo]);
@@ -381,7 +379,6 @@ export async function reportesRoutes(app: FastifyInstance, options: {
                 return { id: r.id, estado: 'observado', resultadoPublicado: false, mensaje: 'Aportación observada. Captura verá el motivo; solo podrá corregir dentro del plazo vigente.' };
             }
             const m = await metodologia(db, r.indicador_id, r.metodologia_id);
-            if (options.demoFecha && !esFichaDemo(indicador.codigo)) throw new HttpError(403, 'SOLO_FICHA_DEMO', 'La demostración solo modifica fichas SIIP.99.F99.');
             if (!indicador.activo)
                 throw new HttpError(409, 'INDICADOR_INACTIVO', 'No se puede validar un indicador inactivo.');
             if (!plazoReporte(r.periodo_inicio, m.contexto, hoy).puedeValidar)
@@ -413,16 +410,17 @@ export async function reportesRoutes(app: FastifyInstance, options: {
         onRequest: requireRoles('captura', 'revision', 'administrador', 'consulta'), schema: { querystring: resultadosQuerySchema },
     }, async (request) => {
         const pool = disponible(), hoy = await fechaServidor(pool);
-        const previo = new Date(hoy + 'T12:00:00Z');
-        previo.setUTCMonth(previo.getUTCMonth() - 1, 1);
-        const maximo = previo.toISOString().slice(0, 7), corte = options.demoFecha?.slice(0, 7) ?? request.query.corte ?? maximo;
-        if (!options.demoFecha && corte > maximo)
+        const tope=(await pool.query<{hoy:string}>(`SELECT to_char(greatest($1::date,max(${fechaPruebaSQL})),'YYYY-MM-DD') AS hoy FROM indicadores i
+          WHERE ($2::bigint IS NULL OR EXISTS(SELECT 1 FROM variables_indicador v WHERE v.indicador_id=i.id AND (v.dependencia_id=$2 OR EXISTS(SELECT 1 FROM variables_dependencias vd WHERE vd.variable_id=v.id AND vd.dependencia_id=$2))))`,[hoy,request.usuario!.rol==='captura'?request.usuario!.dependencia_id:null])).rows[0]?.hoy??hoy;
+        const ultimo=new Date(tope+'T12:00:00Z');ultimo.setUTCMonth(ultimo.getUTCMonth()-1,1);
+        const maximo = ultimo.toISOString().slice(0, 7), corte = request.query.corte ?? maximo;
+        if (corte > maximo)
             throw new HttpError(422, 'CORTE_ABIERTO', 'Selecciona un corte mensual cerrado.');
         const dep = request.usuario!.rol === 'captura' ? request.usuario!.dependencia_id : null;
         if (request.usuario!.rol === 'captura' && !dep)
             throw new HttpError(403, 'DEPENDENCIA_REQUERIDA', 'Tu cuenta necesita una dependencia activa.');
         const meses = duracion("m.contexto->>'frecuencia'");
-        const bloque = options.demoFecha ? `(floor((extract(month from $1::date)::int-1)::numeric/(${meses}))::int)*(${meses})` : `(extract(month from $1::date)::int/(${meses})-1)*(${meses})`;
+        const bloque = `(extract(month from $1::date)::int/(${meses})-1)*(${meses})`;
         const rows = (await pool.query(`SELECT DISTINCT ON (r.indicador_id) r.id::text AS "versionPublicacion",
       r.indicador_id::text AS "indicadorId",i.codigo AS "indicadorClave",i.nombre AS "indicadorNombre",
       to_char(r.periodo_inicio,'YYYY-MM-DD') AS "periodoInicio",r.version_metodologia AS "metodologiaVersion",
@@ -437,9 +435,10 @@ export async function reportesRoutes(app: FastifyInstance, options: {
       JOIN metodologias_indicador m ON m.id=r.metodologia_id
       WHERE r.periodo_inicio = (date_trunc('year',$1::date) +
         make_interval(months => ${bloque}))::date
+      AND $1::date < date_trunc('month',coalesce(${fechaPruebaSQL},$3::date))
       AND ($2::bigint IS NULL OR EXISTS (SELECT 1 FROM variables_indicador v JOIN dependencias d ON d.id=$2::bigint
         WHERE v.indicador_id=r.indicador_id AND d.activo AND (v.dependencia_id=$2::bigint OR EXISTS(SELECT 1 FROM variables_dependencias vd WHERE vd.variable_id=v.id AND vd.dependencia_id=$2::bigint))))
-      ORDER BY r.indicador_id,r.periodo_inicio DESC,r.id DESC`, [corte + '-01', dep])).rows;
+      ORDER BY r.indicador_id,r.periodo_inicio DESC,r.id DESC`, [corte + '-01', dep, hoy])).rows;
         const incumplidos=(await pool.query(`SELECT c.indicador_id::text AS "indicadorId",i.codigo AS "indicadorClave",i.nombre AS "indicadorNombre",
           to_char(c.periodo_inicio,'YYYY-MM-DD') AS "periodoInicio",m.version AS "metodologiaVersion",
           NULL::text AS valor,'gris'::text AS semaforo,NULL::text AS "versionPublicacion",'incumplimiento'::text AS tipo,
@@ -448,8 +447,9 @@ export async function reportesRoutes(app: FastifyInstance, options: {
           FROM cierres_periodo c JOIN indicadores i ON i.id=c.indicador_id JOIN metodologias_indicador m ON m.id=c.metodologia_id
           WHERE c.estado='incumplido' AND c.periodo_inicio=(date_trunc('year',$1::date)+
             make_interval(months=>${bloque}))::date
+          AND $1::date < date_trunc('month',coalesce(${fechaPruebaSQL},$3::date))
           AND NOT EXISTS(SELECT 1 FROM resultados_indicadores r WHERE r.indicador_id=c.indicador_id AND r.periodo_inicio=c.periodo_inicio)
-          AND ($2::bigint IS NULL OR EXISTS(SELECT 1 FROM jsonb_array_elements(c.obligaciones) o WHERE (o->'dependenciaIds') ? $2::text))`,[corte+'-01',dep])).rows;
-        return { corte, modoDemostracion: !!options.demoFecha, resultados: [...rows,...incumplidos.map(r=>({...r,motivo:r.justificada?'Captura incompleta al cierre. Existe justificación documental; se conserva el gris.':'Captura incompleta al cierre. Sin justificación documental registrada.'}))] };
+          AND ($2::bigint IS NULL OR EXISTS(SELECT 1 FROM jsonb_array_elements(c.obligaciones) o WHERE (o->'dependenciaIds') ? $2::text))`,[corte+'-01',dep,hoy])).rows;
+        return { corte, maximoCorte:maximo, resultados: [...rows,...incumplidos.map(r=>({...r,motivo:r.justificada?'Captura incompleta al cierre. Existe justificación documental; se conserva el gris.':'Captura incompleta al cierre. Sin justificación documental registrada.'}))] };
     });
 }

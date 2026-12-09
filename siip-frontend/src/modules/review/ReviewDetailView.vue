@@ -32,7 +32,7 @@ type ColorSemaforo =
   | null;
 
 interface ReporteDetalle {
-  modoDemostracion?: boolean;
+  calendarioPrueba?:{fechaAlta:string;fechaActual:string;version:number};
   id: string;
   indicadorId: string;
   indicadorClave: string;
@@ -904,8 +904,7 @@ onMounted(() => {
           RESOLUCIÓN
         </p>
 
-        <h2>Revisar reporte</h2>
-        <p v-if="reporte.modoDemostracion" role="status" class="help-text"><strong>Demostración con datos ficticios.</strong> La fecha está simulada para presentar el recorrido; no acredita validación documental.</p>
+        <h2>Revisar reporte</h2><p v-if="reporte.calendarioPrueba" class="help-text" role="status">Indicador de prueba. Fecha compartida: {{ reporte.calendarioPrueba.fechaActual }}. Alta: {{ reporte.calendarioPrueba.fechaAlta }}.</p>
 
         <p class="help-text">
           Validar comprueba y aprueba todas las aportaciones del indicador y periodo en una sola operación, en cuanto estén completas, sin esperar al cierre.

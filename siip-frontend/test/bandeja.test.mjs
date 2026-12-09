@@ -52,6 +52,18 @@ const envio = cambios => ({id:'1',indicadorId:indicador.id,indicadorClave:indica
   observaciones:'Texto persistido',motivoRevision:'Revisar cifra',puedeCorregir:true,variables:[variable],...cambios});
 const vigente = {...data,indicadores:[{...indicador,primerPeriodo:'2026-11-01'}]};
 
+test('cada ficha de prueba usa su calendario y deja avanzar antes del primer periodo de captura',async()=>{
+ const prueba={...indicador,primerPeriodo:'2020-02-01',periodoActual:{inicio:'2020-02-01',fin:'2020-02-29'},calendarioPrueba:{fechaAlta:'2020-01-15',fechaActual:'2020-02-10',version:1}};
+ const {state,html}=await render(s=>{s.bandeja={...data,fechaServidor:'2026-12-09',indicadores:[prueba]};s.cargando=false;s.reportesComprobados=true;});
+ assert.equal(state.puedeCapturar(prueba),true);assert.match(html,/Prueba · 2020-02-10/);
+ assert.equal(state.puedeCapturar({...prueba,calendarioPrueba:undefined}),false);
+ const antes={...prueba,periodoActual:{inicio:'2020-01-01',fin:'2020-01-31'},calendarioPrueba:{...prueba.calendarioPrueba,fechaActual:'2020-01-15'}};
+ const inicio=await render(s=>{s.bandeja={...data,indicadores:[antes]};s.cargando=false;s.reportesComprobados=true;});
+ assert.equal(inicio.state.puedeCapturar(antes),false);assert.match(inicio.html,/Calendarios de prueba/);assert.match(inicio.html,/Cambiar fecha/);
+ const enviado=await render(s=>{s.bandeja={...data,indicadores:[prueba]};s.cargando=false;s.reportesComprobados=true;s.misReportes=[envio({estado:'enviado',periodoInicio:'2020-02-01'})];});
+ assert.equal(enviado.state.porEnviar.length,0);assert.match(enviado.html,/Cambiar fecha/);
+});
+
 test('carga asignaciones y estado propio sin leer ni escribir almacenamiento local',async()=>{
   const requests=[];
   api.defaults.adapter=async config=>{requests.push(config);return adaptador()(config);};

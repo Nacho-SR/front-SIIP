@@ -2,6 +2,8 @@
 import { z } from 'zod';
 import { idSchema } from '../../auth/schemas/auth.schema.js';
 import { opcionesFicha } from '../data/catalogo-base.js';
+import {fechaCalendario} from '../services/periodos.service.js';
+import {calendarioPruebaSchema} from '../../../shared/indicadores-prueba.js';
 
 const texto = z.string().trim().max(20000);
 const requerido = texto.min(1);
@@ -17,7 +19,7 @@ const opcion = (values: readonly string[]) =>
 // CREAR INDICADOR
 // --------------------------------------------
 
-export const createIndicatorSchema = z.strictObject({
+const camposFichaSchema = z.strictObject({
   ipsm: z.string().trim().max(8).default(''),
 
   clave: z.string()
@@ -86,6 +88,9 @@ export const createIndicatorSchema = z.strictObject({
   ]).default('')
 });
 
+export const createIndicatorSchema=camposFichaSchema.extend({esPrueba:z.boolean().default(false),fechaAltaPrueba:fechaCalendario.nullable().default(null)})
+ .refine(d=>d.esPrueba===!!d.fechaAltaPrueba,{path:['fechaAltaPrueba'],message:'Solo un indicador de prueba requiere una fecha de alta simulada.'});
+
 // --------------------------------------------
 // EDITAR INDICADOR
 // --------------------------------------------
@@ -107,7 +112,9 @@ export const updateIndicatorSchema =
 export const indicatorSchema = z.object({
   id: idSchema,
 
-  campos: createIndicatorSchema.extend({
+  esPrueba:z.boolean().optional(),
+  calendarioPrueba:calendarioPruebaSchema.nullable().optional(),
+  campos: camposFichaSchema.extend({
     consecutivo: idSchema
   }),
 

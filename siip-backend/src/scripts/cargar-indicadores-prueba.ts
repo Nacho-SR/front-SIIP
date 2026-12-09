@@ -33,7 +33,7 @@ try {
   for (const [index, ficha] of fichas.entries()) {
     const found = existing.find(item => item.campos.clave === ficha.campos.clave);
     if (found) {
-      if (found.activo || Object.entries(ficha.campos).some(([key, value]) => found.campos[key as keyof typeof ficha.campos] !== value)) {
+      if (found.activo || Object.entries(ficha.campos).some(([key, value]) => (key==='esPrueba'?!!found.esPrueba:key==='fechaAltaPrueba'?found.calendarioPrueba?.fechaAlta??null:found.campos[key as keyof typeof found.campos]) !== value)) {
         throw new Error('La ficha existente difiere del ejemplo; no se modificó: ' + ficha.campos.clave);
       }
     }

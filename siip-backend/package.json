@@ -4,14 +4,13 @@
   "description": "",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "dev:demo": "tsx watch src/server.ts --demo",
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "start": "node dist/server.js",
     "test": "node --import tsx --test --test-concurrency=2",
     "admin:create": "tsx src/scripts/create-admin.ts",
     "indicadores:cargar-prueba": "tsx src/scripts/cargar-indicadores-prueba.ts",
-    "test:integration": "node --import tsx --test test/usuarios.integration.test.mjs test/indicadores.integration.test.mjs test/variables.integration.test.mjs test/metodologia.integration.test.mjs test/activacion.integration.test.mjs test/reportes.integration.test.mjs test/referencias.integration.test.mjs test/calculos-operativos.integration.test.mjs"
+    "test:integration": "node --import tsx --test test/usuarios.integration.test.mjs test/indicadores.integration.test.mjs test/variables.integration.test.mjs test/metodologia.integration.test.mjs test/activacion.integration.test.mjs test/reportes.integration.test.mjs test/referencias.integration.test.mjs test/calculos-operativos.integration.test.mjs test/calendario-prueba.integration.test.mjs"
   },
   "keywords": [],
   "author": "",

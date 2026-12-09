@@ -1,3 +1,4 @@
+import {fechaOperacion,relojIndicador} from '../../../shared/indicadores-prueba.js';
 import type {Pool, PoolClient} from 'pg';
 import {Decimal} from 'decimal.js';
 import {HttpError} from '../../../shared/http-error.js';
@@ -35,7 +36,8 @@ export function createAntecedentesRepository(pool: Pool): AntecedentesRepository
         const m=(await leerMetodologias(db,id)).metodologias.find(m=>m.id===data.metodologiaId);
         if (!m) throw new HttpError(422,'METODOLOGIA_AJENA','Selecciona una metodología guardada del indicador.');
         if (!inicioPeriodoValido(data.periodoInicio,m.contexto.frecuencia)) throw new HttpError(422,'PERIODO_INVALIDO','Selecciona un inicio natural de la frecuencia del indicador.');
-        const hoy=(await db.query<{hoy:string}>("SELECT to_char(now() AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD') AS hoy")).rows[0]!.hoy;
+        const real=(await db.query<{hoy:string}>("SELECT to_char(now() AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD') AS hoy")).rows[0]!.hoy;
+        const hoy=fechaOperacion(await relojIndicador(db,id),real);
         if (periodoNatural(data.periodoInicio,m.contexto.frecuencia).fin >= hoy) throw new HttpError(422,'ANTECEDENTE_NO_HISTORICO','El antecedente debe corresponder a un periodo que ya terminó.');
         const first=(await db.query<{inicio:string|null}>("SELECT to_char(min(primer_periodo),'YYYY-MM-DD') AS inicio FROM activaciones_indicador WHERE indicador_id=$1",[id])).rows[0]?.inicio;
         if (first && data.periodoInicio >= first) throw new HttpError(422,'ANTECEDENTE_NO_INICIAL','Los antecedentes iniciales deben ser anteriores al primer periodo de activación. No sustituyen aportaciones del sistema.');

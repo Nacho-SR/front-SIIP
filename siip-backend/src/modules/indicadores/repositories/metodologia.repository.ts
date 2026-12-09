@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import {columnasPruebaSQL,type RelojPrueba} from '../../../shared/indicadores-prueba.js';
 import { Decimal } from 'decimal.js';
 import type { Pool, PoolClient } from 'pg';
 import { HttpError } from '../../../shared/http-error.js';
@@ -16,10 +17,10 @@ export interface MetodologiaRepository {
   simulate(id: string, data: SimulacionMetodologia): Promise<ReturnType<typeof simularPorcentaje> | ReturnType<typeof simularMetodologiaConfigurable>>;
 }
 type Database = Pool | PoolClient;
-type Indicator = { activo: boolean; version_variables: number; periodicidad: string; unidad_medida: string; sentido: string; acumulacion_texto: string; codigo: string; formula_texto: string; regla_semaforo_texto: string };
+type Indicator = RelojPrueba & { activo: boolean; version_variables: number; periodicidad: string; unidad_medida: string; sentido: string; acumulacion_texto: string; codigo: string; formula_texto: string; regla_semaforo_texto: string };
 export async function leerIndicadorMetodologia(database: Database, id: string, lock = false) {
-  const row = (await database.query<Indicator>(`SELECT activo, version_variables, periodicidad, unidad_medida, sentido, acumulacion_texto, codigo, formula_texto, regla_semaforo_texto
-    FROM indicadores WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [id])).rows[0];
+  const row = (await database.query<Indicator>(`SELECT activo, version_variables, periodicidad, unidad_medida, sentido, acumulacion_texto, codigo, formula_texto, regla_semaforo_texto,${columnasPruebaSQL}
+    FROM indicadores i WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [id])).rows[0];
   if (!row) throw new HttpError(404, 'INDICADOR_NO_ENCONTRADO', 'No se encontró el indicador.');
   return row;
 }

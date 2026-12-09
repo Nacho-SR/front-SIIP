@@ -10,7 +10,7 @@ function fixture({ activo = false, variables = entries, previous = [], versionVa
   const versions = structuredClone(previous);
   const client = { async query(sql, params) {
     calls.push({ sql, params });
-    if (sql.includes('FROM indicadores WHERE')) return { rows: [{ activo, version_variables: versionVariables, periodicidad: 'Mensual', unidad_medida: '%', sentido: 'Ascendente', acumulacion_texto: 'No acumulable', codigo: 'SIIP.05.F35.004', formula_texto: 'P = N / D × 100', regla_semaforo_texto: '75/90' }] };
+    if (sql.includes('FROM indicadores i WHERE')) return { rows: [{ activo, version_variables: versionVariables, periodicidad: 'Mensual', unidad_medida: '%', sentido: 'Ascendente', acumulacion_texto: 'No acumulable', codigo: 'SIIP.05.F35.004', formula_texto: 'P = N / D × 100', regla_semaforo_texto: '75/90' }] };
     if (sql.includes('FROM metodologias_indicador')) return { rows: versions.map(v => ({ ...v, creadoEn: new Date(v.creadoEn) })) };
     if (sql.includes('FROM variables_indicador')) return { rows: variables };
     if (sql.includes('FROM dependencias')) return { rows: dependencyActive ? [{ id: '7' }] : [] };
