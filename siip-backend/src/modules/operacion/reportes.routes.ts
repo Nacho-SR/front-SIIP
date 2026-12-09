@@ -16,6 +16,7 @@ import { fuentesEvaluacionSchema, type FuentesEvaluacion } from './schemas/fuent
 import {responsableVariable} from '../indicadores/services/variables.service.js';
 import {leerConciliaciones,conciliacionesVigentes} from './repositories/evidencias.repository.js';
 import { esFichaDemo } from '../../shared/demo.js';
+import { cambiosAuditados } from './services/historial.service.js';
 type DB = Pool | PoolClient;
 type Reporte = {
     id: string;
@@ -294,16 +295,25 @@ export async function reportesRoutes(app: FastifyInstance, options: {
         const pool = disponible(), r = await leerReporte(pool, request.params.id);
         if (request.usuario!.rol === 'captura' && r.dependencia_id !== request.usuario!.dependencia_id)
             throw new HttpError(403, 'REPORTE_AJENO', 'Solo puedes consultar las revisiones de los envíos de tu dependencia.');
-        // Proyectar únicamente decisiones; nunca devolver los snapshots con cifras o fuentes internas.
+        // El hilo pertenece a este reporte; no devolver snapshots completos ni fuentes internas.
         const rows = (await pool.query(`SELECT a.id::text, a.accion, a.creado_en AS fecha,
           coalesce(u.nombre,'Cuenta #' || a.actor_id::text) AS "actorNombre",
           a.detalle #>> '{anterior,version}' AS "versionRevisada",
           a.detalle #>> '{nuevo,version}' AS "versionResultado",
-          a.detalle #>> '{nuevo,motivoRevision}' AS motivo
+          CASE WHEN a.accion IN ('enviar','reenviar') THEN a.detalle #>> '{nuevo,observaciones}'
+            ELSE a.detalle #>> '{nuevo,motivoRevision}' END AS motivo,
+          a.detalle #> '{anterior,valores}' AS "valoresAnteriores",
+          a.detalle #> '{nuevo,valores}' AS "valoresActuales"
           FROM auditoria_reportes a LEFT JOIN usuarios u ON u.id=a.actor_id
-          WHERE a.reporte_id=$1 AND a.accion IN ('observar','aprobar')
+          WHERE a.reporte_id=$1 AND a.accion IN ('enviar','reenviar','observar','aprobar')
           AND ($2::bigint IS NULL OR a.id<$2::bigint) ORDER BY a.id DESC LIMIT 51`, [r.id, request.query.cursor ?? null])).rows;
-        return {revisiones: rows.slice(0, 50), siguienteCursor: rows.length > 50 ? rows[49]!.id : null};
+        const contexto=contextoMetodologiaSchema.safeParse(r.contexto);
+        return {revisiones: rows.slice(0, 50).map(evento=>({
+            id:evento.id,accion:evento.accion,fecha:evento.fecha,actorNombre:evento.actorNombre,
+            versionRevisada:evento.versionRevisada,versionResultado:evento.versionResultado,motivo:evento.motivo,
+            perfil:['enviar','reenviar'].includes(evento.accion)?'captura':'revision',
+            ...cambiosAuditados(evento.accion,evento.valoresAnteriores,evento.valoresActuales,contexto.success?contexto.data.variables:[]),
+        })), siguienteCursor: rows.length > 50 ? rows[49]!.id : null};
     });
     app.get<{
         Params: {

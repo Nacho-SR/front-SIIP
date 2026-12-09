@@ -9,7 +9,7 @@ test('revisiones: observa sin tocar el comentario de Captura y conserva historia
   const origin='http://localhost:5173',password='Synthetic-revisiones-password-2026!';
   const account={id:'1',nombre:'Persona revisora',correo:'revision@example.test',rol:'revision',dependencia_id:'7',activo:true,dependencia_activa:true,password_hash:await hash(password)};
   const reporte={id:'11',indicador_id:'8',dependencia_id:'7',periodo_inicio:'2026-12-01',metodologia_id:null,version:3,valores:{21:'10'},observaciones:'COMENTARIO_ORIGINAL_CAPTURA',estado:'enviado',indicadorClave:'SIIP.99.F99.001',activo:true,creado_en:new Date('2026-12-01T15:00:00Z'),motivo_revision:null};
-  const calls=[],audit=[];
+  const calls=[],audit=[{id:'1',accion:'enviar',fecha:'2026-12-01T15:00:00Z',actorNombre:'Persona capturista',versionRevisada:null,versionResultado:'3',motivo:reporte.observaciones,valoresAnteriores:null,valoresActuales:{21:'10'}}];
   const pool={async query(sql,params=[]){calls.push({sql,params});
     if(sql.includes('INSERT INTO auditoria_reportes')){const detalle=JSON.parse(params[5]);audit.push({id:String(audit.length+1),accion:params[2],fecha:'2026-12-09T15:00:00Z',actorNombre:account.nombre,versionRevisada:String(detalle.anterior.version),versionResultado:String(detalle.nuevo.version),motivo:detalle.nuevo.motivoRevision});return {rows:[]};}
     if(sql.includes('FROM auditoria_reportes a'))return {rows:audit.slice().reverse()};
@@ -32,13 +32,17 @@ test('revisiones: observa sin tocar el comentario de Captura y conserva historia
   assert.equal(observed.statusCode,200,observed.body);
   assert.equal(reporte.observaciones,'COMENTARIO_ORIGINAL_CAPTURA');
   assert.equal(reporte.motivo_revision,'Corregir cantidad de luminarias');
-  assert.equal(audit[0].versionRevisada,'3');assert.equal(audit[0].versionResultado,'4');
+  assert.equal(audit[1].versionRevisada,'3');assert.equal(audit[1].versionResultado,'4');
   // El historial no depende del motivo vigente, que se limpia al reenviar.
   reporte.motivo_revision=null;reporte.estado='enviado';reporte.version=5;
+  audit.push({id:'3',accion:'reenviar',fecha:'2026-12-09T16:00:00Z',actorNombre:'Persona capturista',versionRevisada:'4',versionResultado:'5',motivo:'Corregí el dato según el registro',valoresAnteriores:{21:'10'},valoresActuales:{21:'12'}});
   const history=await app.inject({url:path,headers});assert.equal(history.statusCode,200,history.body);
-  assert.equal(history.json().revisiones[0].motivo,'Corregir cantidad de luminarias');
-  assert.equal(history.json().revisiones[0].actorNombre,'Persona revisora');
-  assert.doesNotMatch(history.body,/COMENTARIO_ORIGINAL_CAPTURA|valores|fuentes|detalle/);
+  const hilo=history.json().revisiones;
+  assert.equal(hilo[0].perfil,'captura');assert.equal(hilo[0].motivo,'Corregí el dato según el registro');
+  assert.equal(hilo[0].cambios[0].anterior,'10');assert.equal(hilo[0].cambios[0].actual,'12');
+  assert.equal(hilo[1].motivo,'Corregir cantidad de luminarias');assert.equal(hilo[1].actorNombre,'Persona revisora');
+  assert.equal(hilo[2].motivo,'COMENTARIO_ORIGINAL_CAPTURA');assert.equal(hilo[2].cambios[0].anterior,null);
+  assert.doesNotMatch(history.body,/valoresAnteriores|valoresActuales|fuentes|detalle/);
   await app.inject({url:path+'?cursor=9007199254740993',headers});
   assert.deepEqual(calls.filter(c=>c.sql.includes('FROM auditoria_reportes a')).at(-1).params,['11','9007199254740993']);
   assert.equal((await app.inject({url:path+'?cursor=1%3BDELETE',headers})).statusCode,422);

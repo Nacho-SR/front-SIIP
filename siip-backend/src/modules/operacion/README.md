@@ -6,13 +6,25 @@
 Observar o validar no actualiza el comentario de Captura. Reenviar limpia el motivo
 vigente de Revisión, pero sus decisiones anteriores permanecen en la auditoría.
 
-GET `/api/v1/operacion/reportes/:id/revisiones?cursor=ID` proyecta únicamente las
-decisiones observar/aprobar de `auditoria_reportes`: motivo, fecha, autor y versiones
-revisada/resultante. Orden descendente, 50 registros y cursor por ID. Captura solo
+GET `/api/v1/operacion/reportes/:id/revisiones?cursor=ID` proyecta el hilo de
+`auditoria_reportes`: enviar/reenviar de Captura y observar/aprobar de Revisión,
+comentario de cada acción, fecha, autor y versiones revisada/resultante. Orden
+descendente en API, 50 registros y cursor por ID; la interfaz ordena los mensajes
+cronológicamente, con Captura a la derecha y Revisión a la izquierda. Captura solo
 puede consultar envíos de su dependencia; Revisión tiene lectura global. No permite
-Consulta/Administrador ni expone snapshots, cifras, fuentes o credenciales. El nombre
+Consulta/Administrador ni expone snapshots completos, fuentes o credenciales. El nombre
 del autor se obtiene del catálogo actual de usuarios; si no existe, aparece su ID.
 No genera decisiones nuevas ni requiere una migración.
+
+Los envíos de Captura muestran sus valores iniciales y los reenvíos muestran los
+cambios anterior/actual por variable, con código, descripción y unidad de la
+metodología histórica. Las diferencias se calculan desde las dos versiones
+auditadas, conservando cadenas decimales y comparando con Decimal: `50` y `50.00`
+no se anuncian como cambios distintos. Si faltan snapshots numéricos se indica
+comparación no disponible, sin sustituirlos por cifras actuales ni ceros. Un
+reenvío solo de comentarios sigue apareciendo, con «Sin cambios en los valores».
+La autorización se comprueba antes de leer la auditoría y se limita al reporte
+solicitado: no se mezclan aportaciones de otras dependencias.
 
 La bandeja de Seguimiento admite `estado=enviado|observado|aprobado|todos`, con
 `enviado` como predeterminado. Permite volver a abrir expedientes resueltos para

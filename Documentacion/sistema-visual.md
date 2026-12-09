@@ -157,3 +157,25 @@ compilación comprobados. Recorrido en Chrome con datos sintéticos: Revisión e
 una segunda observación, se conservan ambas decisiones y Captura las consulta
 sin alterar su comentario original, a 390 y 1440 px. Evidencias fuera del repositorio
 en `../QA-revisiones-2026-12-09/`. No se ejecutó SQL ni se consultó PostgreSQL real.
+
+## Hilo de comentarios y cambios — 09/12/2026
+
+El usuario amplió el historial para mostrar una conversación visual de las acciones
+ya registradas. «Hilo de Captura y Revisión» incluye el envío inicial, las solicitudes
+de corrección, los reenvíos y la validación. Captura aparece a la derecha y Revisión
+a la izquierda, con etiquetas de perfil, autor, fecha y versiones. Se conserva la
+paginación 5/10/15 y el botón para cargar mensajes anteriores. Los identificadores
+se ordenan sin pasar por Number, conservando la precisión de bigint.
+
+El comentario de Captura procede de cada envío auditado y el del revisor de cada
+decisión. No se sobrescriben campos ni se implementa mensajería libre. Cada reenvío
+muestra las variables modificadas con su nombre/unidad y **Anterior → Actual**.
+El envío inicial distingue «Sin registro» de un cero explícito; un reenvío sin
+cambios numéricos se identifica como tal. Si falta información histórica se avisa
+que no hay comparación disponible, sin inventar cifras. Los valores conservan sus
+32 dígitos y no se recalculan fuentes ni publicaciones.
+
+Pruebas: 112 frontend y 14 backend aprobadas; tipos y compilación comprobados.
+Chrome verificó el hilo, ambos perfiles y 50 → 75 a 390/1440 px, sin desbordamiento.
+Evidencias sintéticas: `../QA-hilo-2026-12-09/`. Sin migraciones, consultas o
+modificaciones de PostgreSQL real.

@@ -87,9 +87,13 @@ test('PostgreSQL aislado: cierre, roles, envíos versionados, validación conjun
     const resent=await send(0,inicio,{[n]:'75'},2);assert.equal(resent.statusCode,201,resent.body);
     const revisiones=await call(0,'GET','/reportes/'+a.json().id+'/revisiones');
     assert.equal(revisiones.statusCode,200,revisiones.body);
-    assert.equal(revisiones.json().revisiones[0].motivo,'Corregir N');
-    assert.equal(revisiones.json().revisiones[0].versionRevisada,'1');
-    assert.equal(revisiones.json().revisiones[0].versionResultado,'2');
+    const observacionGuardada=revisiones.json().revisiones.find(r=>r.accion==='observar');
+    assert.equal(observacionGuardada.motivo,'Corregir N');
+    assert.equal(observacionGuardada.versionRevisada,'1');
+    assert.equal(observacionGuardada.versionResultado,'2');
+    const correccionGuardada=revisiones.json().revisiones.find(r=>r.accion==='reenviar');
+    assert.equal(correccionGuardada.cambios[0].anterior,'50');
+    assert.equal(correccionGuardada.cambios[0].actual,'75');
     assert.equal((await call(1,'GET','/reportes/'+a.json().id+'/revisiones')).statusCode,403);
     assert.equal(resent.json().creadoEn,a.json().creadoEn);
     const events=(await pool.query('SELECT detalle FROM auditoria_reportes WHERE reporte_id=$1 ORDER BY id',[a.json().id])).rows;

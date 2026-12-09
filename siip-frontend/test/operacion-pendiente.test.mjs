@@ -228,7 +228,7 @@ test('el listado y la ficha se recuperan por API y los errores permiten reintent
 test('Revisión presenta por separado los comentarios y permite encontrar expedientes ya resueltos',async()=>{
  const {html}=await render(ReviewDetailView,s=>{s.cargando=false;s.reporte={id:'11',estado:'observado',version:4,observaciones:'NOTA_DE_CAPTURA',motivoRevision:'NOTA_DE_REVISION',creadoEn:'2026-12-01T12:00:00Z',valores:{},variables:[]};});
  assert.match(html,/Observaciones de Captura/);assert.match(html,/Observaciones de Revisión/);
- assert.match(html,/NOTA_DE_CAPTURA/);assert.match(html,/NOTA_DE_REVISION/);assert.match(html,/Historial de revisiones/);
+ assert.match(html,/NOTA_DE_CAPTURA/);assert.match(html,/NOTA_DE_REVISION/);assert.match(html,/Hilo de Captura y Revisión/);
  const {state,html:bandeja}=await render(ReviewView,s=>{s.cargando=false;});assert.match(bandeja,/Con observaciones/);assert.match(bandeja,/Validados/);
  let request;api.defaults.adapter=async c=>{request=c;return {status:200,headers:{},config:c,data:{reportes:[],siguienteCursor:null}};};
  state.estadoFiltro='aprobado';await state.cargarExpedientes();assert.equal(request.params.estado,'aprobado');
@@ -242,4 +242,27 @@ test('historial usa API, pagina sin duplicados y no muestra una respuesta de otr
  let resolver;api.defaults.adapter=c=>new Promise(done=>{resolver=data=>done({status:200,headers:{},config:c,data});});
  const pendiente=state.cargar();await new Promise(resolve=>setImmediate(resolve));useAuthStore().user=null;resolver({revisiones:[{id:'99',accion:'aprobar'}],siguienteCursor:null});await pendiente;
  assert.equal(state.revisiones.some(r=>r.id==='99'),false);
+});
+
+
+test('el hilo alterna ambos perfiles en orden cronológico y muestra anterior/actual sin redondear',async()=>{
+ let state;const app=createSSRApp(HistorialRevisiones,{reporteId:'11',version:5});
+ app.mixin({created(){if(!this.$parent){state=this.$.setupState;state.revisiones=[
+  {id:'9007199254740995',accion:'reenviar',fecha:'2026-12-09T15:00:00Z',actorNombre:'Ana',motivo:'Ya corregí la cifra',versionRevisada:'4',versionResultado:'5',comparacionDisponible:true,cambios:[{variableId:'21',codigo:'N',descripcion:'Luminarias atendidas',unidadMedida:'luminarias',anterior:'12345678901234567890.123456789012',actual:'12345678901234567890.123456789013'}]},
+  {id:'9007199254740994',accion:'observar',fecha:'2026-12-08T15:00:00Z',actorNombre:'Luis',motivo:'Revisar las luminarias'},
+  {id:'9007199254740993',accion:'enviar',fecha:'2026-12-07T15:00:00Z',actorNombre:'Ana',motivo:'Adjunto el primer dato'},
+ ];}}});
+ const html=await renderToString(app);assert.deepEqual(state.mensajes.map(r=>r.id),['9007199254740993','9007199254740994','9007199254740995']);
+ assert.ok(html.indexOf('Adjunto el primer dato')<html.indexOf('Revisar las luminarias'));assert.ok(html.indexOf('Revisar las luminarias')<html.indexOf('Ya corregí la cifra'));
+ assert.match(html,/Captura · Ana/);assert.match(html,/Revisión · Luis/);assert.match(html,/Anterior/);assert.match(html,/Actual/);
+ assert.match(html,/12345678901234567890\.123456789012/);assert.match(html,/12345678901234567890\.123456789013/);
+});
+
+test('el hilo rechaza identificadores y fechas inválidas sin romper la conversación',async()=>{
+ for(const cambio of [{id:'id-invalido'},{fecha:'fecha-invalida'}]){
+  let state;const app=createSSRApp(HistorialRevisiones,{reporteId:'11',version:5});
+  app.mixin({created(){if(!this.$parent)state=this.$.setupState;}});await renderToString(app);
+  api.defaults.adapter=async c=>({status:200,headers:{},config:c,data:{revisiones:[{id:'1',accion:'enviar',fecha:'2026-12-09T12:00:00Z',...cambio}],siguienteCursor:null}});
+  await state.cargar();assert.equal(state.revisiones.length,0);assert.match(state.error,/No se pudo comprobar/);
+ }
 });
