@@ -270,12 +270,21 @@ export async function reportesRoutes(app: FastifyInstance, options: {
         const pool = disponible(), dep = request.usuario!.dependencia_id;
         if (!dep)
             throw new HttpError(403, 'DEPENDENCIA_REQUERIDA', 'Tu cuenta necesita una dependencia activa.');
-        const hoy = await fechaServidor(pool), actual = request.query.periodo === 'actual';
+        const hoy = await fechaServidor(pool), actual = request.query.periodo === 'actual', bandeja = request.query.periodo === 'bandeja', anteriores = request.query.periodo === 'anteriores';
         const meses = duracion("COALESCE(m.contexto->>'frecuencia',i.periodicidad)");
         const rows = (await pool.query<Reporte>(`SELECT ${columnas} ${tablas} WHERE r.dependencia_id=$1
-      AND r.periodo_inicio ${actual ? '=' : '<'} (date_trunc('year',$2::date) +
-        make_interval(months => ((extract(month from $2::date)::int-1)/(${meses}))*(${meses})))::date
-      AND ($3::bigint IS NULL OR r.id < $3::bigint) ORDER BY r.id DESC ${actual ? '' : 'LIMIT 51'}`, [dep, hoy, request.query.cursor ?? null])).rows;
+      AND (${bandeja ? "r.estado='observado' OR" : ''} r.periodo_inicio ${actual || bandeja ? '=' : '<'} (date_trunc('year',$2::date) +
+        make_interval(months => ((extract(month from $2::date)::int-1)/(${meses}))*(${meses})))::date)
+      AND ${anteriores ? "r.estado IN ('enviado','aprobado')" : 'true'}
+      AND ($3::bigint IS NULL OR r.id < $3::bigint) AND ($4::text IS NULL OR translate(lower(concat_ws(' ',r.id::text,i.codigo,i.nombre)),'áéíóúüñ','aeiouun') LIKE '%' || $4 || '%')
+      AND ($5::text IS NULL OR r.estado=$5)
+      AND ($6::date IS NULL OR r.periodo_inicio >= $6::date)
+      AND ($7::date IS NULL OR r.periodo_inicio < $7::date + INTERVAL '1 month')
+      ORDER BY r.id DESC ${actual ? '' : 'LIMIT 51'}`, [dep, hoy, request.query.cursor ?? null,
+        anteriores ? request.query.busqueda?.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[\\%_]/g,'\\$&') || null : null,
+        anteriores ? request.query.estado ?? null : null,
+        anteriores && request.query.desde ? request.query.desde+'-01' : null,
+        anteriores && request.query.hasta ? request.query.hasta+'-01' : null])).rows;
         return { fechaServidor: hoy, reportes: (actual ? rows : rows.slice(0, 50)).map(r => dto(r, hoy)),
             siguienteCursor: !actual && rows.length > 50 ? rows[49]!.id : null };
     });

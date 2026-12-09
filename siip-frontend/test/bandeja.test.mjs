@@ -58,7 +58,7 @@ test('carga asignaciones y estado propio sin leer ni escribir almacenamiento loc
   const {state}=await render();await state.cargarBandeja();
   assert.deepEqual(state.bandeja,data);assert.equal(state.reportesComprobados,true);
   assert.deepEqual(requests.map(r=>r.url),['/captura/indicadores','/operacion/reportes']);
-  assert.deepEqual(requests[1].params,{periodo:'actual'});
+  assert.deepEqual(requests[1].params,{periodo:'bandeja'});
   assert.equal(state.puedeCapturar(indicador),false);
   const {html}=await render(s=>{s.bandeja=data;s.cargando=false;s.reportesComprobados=true;});
   assert.match(html,/Luminarias reparadas/);assert.match(html,/01\/12\/2026/);assert.match(html,/Sin activar/);
@@ -145,11 +145,11 @@ test('el historial carga al abrir su pestaña una vez y conserva cifras y observ
 
 test('completa las páginas del periodo actual antes de clasificar una captura como pendiente',async()=>{
  const calls=[];api.defaults.adapter=async c=>{calls.push(c);if(c.url==='/captura/indicadores')return response(c,vigente);return response(c,{...pagina([envio({id:c.params.cursor?'2':'1',estado:'enviado',puedeCorregir:false})]),siguienteCursor:c.params.cursor?null:'1'});};
- const{state}=await render();await state.cargarBandeja();assert.equal(calls.length,3);assert.deepEqual(calls[2].params,{periodo:'actual',cursor:'1'});assert.equal(state.misReportes.length,2);assert.equal(state.totalPorEnviar,0);
+ const{state}=await render();await state.cargarBandeja();assert.equal(calls.length,3);assert.deepEqual(calls[2].params,{periodo:'bandeja',cursor:'1'});assert.equal(state.misReportes.length,2);assert.equal(state.totalPorEnviar,0);
 });
 
 test('un fallo del historial permite reintentar sin perder entregas actuales ni el formulario',async()=>{
- const{state}=await render(s=>{s.bandeja=vigente;s.reportesComprobados=true;s.misReportes=[envio()];});
+ const{state}=await render(s=>{s.bandeja=vigente;s.reportesComprobados=true;s.misReportes=[envio({estado:'enviado'})];});
  state.valores[state.claveValor(indicador.id,variable.id)]='28';
  api.defaults.adapter=async()=>{throw{isAxiosError:true,response:{data:{detail:'Historial temporalmente no disponible'}}};};
  await state.seleccionarPestana('anteriores');assert.equal(state.historialConsultado,false);assert.match(state.errorHistorial,/temporalmente/);assert.equal(state.enviosRegistrados.length,1);
@@ -157,9 +157,9 @@ test('un fallo del historial permite reintentar sin perder entregas actuales ni 
  assert.equal(state.valores[state.claveValor(indicador.id,variable.id)],'28');
 });
 
-test('un filtro de pendientes no oculta la acción para corregir un envío habilitado del historial',async()=>{
+test('un envío observado sale del historial y permanece en Por enviar',async()=>{
  const{state,html}=await render(s=>{s.bandeja=vigente;s.cargando=false;s.reportesComprobados=true;s.misReportes=[envio()];s.busqueda='Otro indicador';s.pestana='anteriores';});
- assert.equal(state.porEnviar.length,0);assert.match(html,/Ir a corregir captura/);
+ assert.equal(state.porEnviar.length,0);assert.equal(state.enviosRegistrados.length,0);assert.equal(state.totalPorEnviar,1);assert.doesNotMatch(html,/Ir a corregir captura/);
 });
 
 test('enviar mueve la captura al historial y conserva una confirmación visible al desaparecer de pendientes',async()=>{
@@ -216,4 +216,33 @@ test('cerrar y abrir el formulario conserva cifras y PDF temporal, que nunca se 
   await state.enviarReporte(vigente.indicadores[0]);
   assert.deepEqual(posted.valores,{[variable.id]:'42'});assert.equal(posted.pdf,undefined);assert.equal(JSON.stringify(posted).includes('prueba.pdf'),false);
   assert.equal(state.estado(indicador.id).error,'');assert.equal(state.indicadorAbierto,null);
+});
+
+test('observados vigentes o vencidos permanecen en Por enviar, sin habilitar cifras fuera de plazo',async()=>{
+ const actual=envio({puedeCorregir:false}),anterior=envio({id:'9',periodoInicio:'2026-10-01',puedeCorregir:false});
+ const{state,html}=await render(s=>{s.bandeja=vigente;s.cargando=false;s.reportesComprobados=true;s.misReportes=[actual,anterior];});
+ assert.equal(state.totalPorEnviar,2);assert.equal(state.porEnviar.length,1);assert.equal(state.observadosAnteriores.length,1);assert.equal(state.enviosRegistrados.length,0);
+ assert.match(html,/Observaciones de otros periodos/);assert.match(html,/Corrección bloqueada/);
+ api.defaults.adapter=async()=>assert.fail('No debe enviar una corrección bloqueada');
+ await state.enviarReporte(vigente.indicadores[0]);assert.equal(state.puedeCapturar(vigente.indicadores[0]),false);
+});
+
+test('el historial combina búsqueda sin acentos, estado y rango de inicio del periodo',async()=>{
+ const{state}=await render(s=>{s.bandeja=vigente;s.misReportes=[envio({id:'10',estado:'enviado',indicadorNombre:'Atención de alumbrado'}),envio({id:'11',estado:'aprobado',periodoInicio:'2026-10-01',indicadorNombre:'Atención de parques'}),envio({id:'12',estado:'observado'})];});
+ assert.equal(state.enviosRegistrados.length,2);state.busquedaHistorial='atencion';state.estadoHistorial='aprobado';state.desdeHistorial='2026-09';state.hastaHistorial='2026-10';
+ assert.deepEqual(state.enviosFiltrados.map(r=>r.id),['11']);state.busquedaHistorial='10';state.estadoHistorial='';state.hastaHistorial='2026-11';assert.deepEqual(state.enviosFiltrados.map(r=>r.id),['10']);
+ state.desdeHistorial='2026-12';assert.equal(state.rangoHistorialInvalido,true);assert.equal(state.enviosFiltrados.length,0);
+ state.limpiarFiltrosHistorial();assert.equal(state.enviosFiltrados.length,2);
+});
+
+test('cargar historial envía filtros al servidor y descarta respuestas anteriores',async()=>{
+ const{state}=await render(s=>{s.bandeja=vigente;s.reportesComprobados=true;});
+ const pendientes=[];api.defaults.adapter=c=>new Promise(done=>pendientes.push({c,done}));
+ const primera=state.cargarHistorial();await setImmediate();
+ state.busquedaHistorial='parques';state.estadoHistorial='aprobado';state.desdeHistorial='2026-01';state.hastaHistorial='2026-10';await setImmediate();
+ const segunda=state.cargarHistorial();await setImmediate();
+ const p=pendientes[1];assert.equal(p.c.params.busqueda,'parques');assert.equal(p.c.params.estado,'aprobado');assert.equal(p.c.params.desde,'2026-01');assert.equal(p.c.params.hasta,'2026-10');
+ p.done(response(p.c,pagina([envio({id:'22',estado:'aprobado',indicadorNombre:'Parques',periodoInicio:'2026-10-01'})])));await segunda;
+ pendientes[0].done(response(pendientes[0].c,pagina([envio({id:'21',estado:'enviado'})])));await primera;
+ assert.deepEqual(state.historial.map(r=>r.id),['22']);assert.deepEqual(state.enviosFiltrados.map(r=>r.id),['22']);
 });

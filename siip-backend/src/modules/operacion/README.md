@@ -1,5 +1,26 @@
 # Operación
 
+## Bandejas de Captura y filtros — 09/12/2026
+
+GET `/api/v1/operacion/reportes?periodo=bandeja` devuelve, siempre limitados a la
+dependencia de sesión, los reportes del periodo actual y todos los observados,
+incluidos los de periodos anteriores. Pagina 50 por cursor; Captura completa sus
+páginas antes de clasificar registros o habilitar el formulario. `periodo=actual`
+conserva su contrato previo.
+
+`periodo=anteriores` devuelve envíos anteriores en estado enviado/aprobado. Admite
+`busqueda` (folio, clave o nombre; máximo 200 caracteres), `estado=enviado|aprobado`,
+`desde=YYYY-MM` y `hasta=YYYY-MM`, relativos al inicio del periodo e inclusivos por
+mes. Los filtros se aplican en SQL antes del límite/cursor; se combinan con los
+reportes actuales de la bandeja y los mismos filtros de presentación. Búsqueda sin
+acentos; `%`, `_` y barras invertidas son literales. Valores externos parametrizados.
+Rangos invertidos o meses inválidos se rechazan antes de consultar el repositorio.
+
+Por enviar incluye observados vigentes y vencidos; Envíos anteriores conserva los
+que están en revisión o validados. Esta clasificación no concede captura tardía:
+los vencidos/inactivos/sin asignación habilitada muestran motivo, valores e hilo en
+solo lectura. Las comprobaciones de fecha, versión y autorización siguen vigentes.
+
 ## Observaciones e historial de Revisión — 09/12/2026
 
 `observaciones` pertenece a Captura; `motivo_revision` pertenece a Revisión.

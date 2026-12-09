@@ -74,6 +74,9 @@ interface EstadoEnvio {
 }
 const auth = useAuthStore(), bandeja = ref<BandejaCaptura | null>(null), cargando = ref(true), error = ref('');
 const busqueda = ref(''), agrupacion = ref(''), reportesComprobados = ref(false);
+const busquedaHistorial=ref(''), estadoHistorial=ref(''), desdeHistorial=ref(''), hastaHistorial=ref('');
+const rangoHistorialInvalido=computed(()=>!!desdeHistorial.value && !!hastaHistorial.value && desdeHistorial.value>hastaHistorial.value);
+const normalizar=(texto:string)=>texto.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es');
 const misReportes = ref<MiReporte[]>([]), historial = ref<MiReporte[]>([]), cursor = ref<string | null>(null), cargandoHistorial = ref(false), errorHistorial = ref('');
 const valores = reactive<Record<string, string>>({}), observaciones = reactive<Record<string, string>>({});
 const evidencias=reactive<Record<string,string>>({});
@@ -132,19 +135,28 @@ async function elegirPdf(i: IndicadorAsignado, event: Event) {
 
 function pendienteDeEnvio(i: IndicadorAsignado) {
     const r = reporteActual(i.id), hoy = bandeja.value?.fechaServidor;
+    if (r?.estado === 'observado') return true;
     return !!hoy && i.activo && i.primerPeriodo !== null && i.periodoActual.inicio >= i.primerPeriodo
         && hoy >= i.periodoActual.inicio && hoy <= i.periodoActual.fin
-        && (!r || (r.estado === 'observado' && r.puedeCorregir));
+        && !r;
 }
 const porEnviar = computed(() => indicadores.value.filter(pendienteDeEnvio));
-const totalPorEnviar = computed(() => bandeja.value?.indicadores.filter(pendienteDeEnvio).length ?? 0);
+const reportesConocidos = computed(() => [...new Map([...historial.value, ...misReportes.value].map(r=>[r.id,r])).values()]);
+const observadosAnteriores = computed(() => reportesConocidos.value.filter(r=>r.estado==='observado' && !bandeja.value?.indicadores.some(i=>i.id===r.indicadorId&&i.periodoActual.inicio===r.periodoInicio)));
+const observadosFiltrados = computed(()=>observadosAnteriores.value.filter(r=>(!busqueda.value || normalizar([r.indicadorClave,r.indicadorNombre,...r.variables.map(v=>v.descripcion)].join(' ')).includes(normalizar(busqueda.value))) && (!agrupacion.value || bandeja.value?.indicadores.find(i=>i.id===r.indicadorId)?.agrupacion===agrupacion.value)));
+const totalPorEnviar = computed(() => (bandeja.value?.indicadores.filter(pendienteDeEnvio).length ?? 0)+observadosAnteriores.value.length);
 const enPreparacion = computed(() => indicadores.value.filter(i => !pendienteDeEnvio(i) && !reporteActual(i.id)));
-const enviosRegistrados = computed(() => [...new Map([...historial.value, ...misReportes.value].map(r => [r.id, r])).values()]
-    .sort((a, b) => b.periodoInicio.localeCompare(a.periodoInicio)));
+const enviosRegistrados = computed(() => reportesConocidos.value.filter(r=>r.estado!=='observado').sort((a,b)=>b.periodoInicio.localeCompare(a.periodoInicio)));
+const enviosFiltrados=computed(()=>rangoHistorialInvalido.value?[]:enviosRegistrados.value.filter(r=>
+    (!busquedaHistorial.value || normalizar([r.id,r.indicadorClave,r.indicadorNombre].join(' ')).includes(normalizar(busquedaHistorial.value.trim())))
+    && (!estadoHistorial.value || r.estado===estadoHistorial.value)
+    && (!desdeHistorial.value || r.periodoInicio.slice(0,7)>=desdeHistorial.value)
+    && (!hastaHistorial.value || r.periodoInicio.slice(0,7)<=hastaHistorial.value)));
+function limpiarFiltrosHistorial(){busquedaHistorial.value='';estadoHistorial.value='';desdeHistorial.value='';hastaHistorial.value='';}
 const estadoReporte = (r: MiReporte) => ({ enviado: 'En revisión', observado: 'Con observaciones', aprobado: 'Validado' })[r.estado];
 async function seleccionarPestana(id: Pestana) {
     pestana.value = id;
-    if (id === 'anteriores' && !historialConsultado.value) await cargarHistorial();
+    if (id === 'anteriores' && !historialConsultado.value) { clearTimeout(esperaHistorial); await cargarHistorial(); }
 }
 function moverPestanas(event: KeyboardEvent) {
     const destino = event.key === 'Home' ? 'por-enviar' : event.key === 'End' ? 'anteriores'
@@ -165,7 +177,8 @@ async function actualizarVista() {
     if (pestana.value === 'anteriores' && reportesComprobados.value) await cargarHistorial();
 }
 let solicitud = 0, generacion = 0, solicitudHistorial = 0;
-let controlador: AbortController | undefined;
+let controlador: AbortController | undefined, controladorHistorial: AbortController | undefined;
+let esperaHistorial: ReturnType<typeof setTimeout> | undefined;
 const periodo = (id: string) => bandeja.value?.indicadores.find(i => i.id === id)?.periodoActual.inicio ?? '';
 const claveFormulario = (id: string) => id + ':' + periodo(id);
 const claveValor = (id: string, variable: string) => claveFormulario(id) + ':' + variable;
@@ -223,7 +236,7 @@ async function cargarBandeja() {
     }
     try {
         const [asignadas, propios] = await Promise.all([api.get<BandejaCaptura>('/captura/indicadores', { signal: controlador.signal }),
-            api.get<Pagina>('/operacion/reportes', { params: { periodo: 'actual' }, signal: controlador.signal })]);
+            api.get<Pagina>('/operacion/reportes', { params: { periodo: 'bandeja' }, signal: controlador.signal })]);
         if (actual !== solicitud || sesion !== identidad.value)
             return;
         if (!Array.isArray(asignadas.data.indicadores) || !Array.isArray(propios.data.reportes)
@@ -235,7 +248,7 @@ async function cargarBandeja() {
         while (siguiente) {
             if (cursores.has(siguiente)) throw new Error('Paginación de envíos no comprobada.');
             cursores.add(siguiente);
-            const { data } = await api.get<Pagina>('/operacion/reportes', { params: { periodo: 'actual', cursor: siguiente }, signal: controlador.signal });
+            const { data } = await api.get<Pagina>('/operacion/reportes', { params: { periodo: 'bandeja', cursor: siguiente }, signal: controlador.signal });
             if (actual !== solicitud || sesion !== identidad.value) return;
             if (!Array.isArray(data.reportes) || data.fechaServidor !== propios.data.fechaServidor || data.reportes.some(r => r.dependenciaId !== asignadas.data.dependencia.id)) throw new Error('Contexto de captura no comprobado.');
             reportes = [...reportes, ...data.reportes.filter(r => !reportes.some(prev => prev.id === r.id))];
@@ -277,13 +290,14 @@ async function cargarBandeja() {
     }
 }
 async function cargarHistorial(mas = false) {
-    if (cargandoHistorial.value || !auth.isCapturista)
+    if ((cargandoHistorial.value && mas) || !auth.isCapturista || rangoHistorialInvalido.value)
         return;
+    controladorHistorial?.abort();controladorHistorial=new AbortController();
     const actual = ++solicitudHistorial, sesion = identidad.value;
     cargandoHistorial.value = true;
     errorHistorial.value = '';
     try {
-        const { data } = await api.get<Pagina>('/operacion/reportes', { params: { periodo: 'anteriores', cursor: mas ? cursor.value ?? undefined : undefined } });
+        const { data } = await api.get<Pagina>('/operacion/reportes', { signal:controladorHistorial.signal, params: { periodo: 'anteriores', cursor: mas ? cursor.value ?? undefined : undefined, busqueda:busquedaHistorial.value.trim()||undefined, estado:estadoHistorial.value||undefined, desde:desdeHistorial.value||undefined, hasta:hastaHistorial.value||undefined } });
         if (sesion !== identidad.value || actual !== solicitudHistorial)
             return;
         if (!Array.isArray(data.reportes) || data.reportes.some(r => r.dependenciaId !== auth.user?.dependencia_id))
@@ -293,7 +307,7 @@ async function cargarHistorial(mas = false) {
         historialConsultado.value = true;
     }
     catch (e) {
-        if (sesion === identidad.value && actual === solicitudHistorial)
+        if (sesion === identidad.value && actual === solicitudHistorial && !axios.isCancel(e))
             errorHistorial.value = detalleError(e);
     }
     finally {
@@ -339,7 +353,13 @@ async function enviarReporte(i: IndicadorAsignado) {
             estados[i.id] = { enviando: false, enviado: false, error: detalleError(e), mensaje: '' };
     }
 }
+watch([busquedaHistorial,estadoHistorial,desdeHistorial,hastaHistorial],()=>{
+    clearTimeout(esperaHistorial);controladorHistorial?.abort();++solicitudHistorial;
+    cargandoHistorial.value=false;historialConsultado.value=false;historial.value=[];cursor.value=null;errorHistorial.value='';
+    if(pestana.value==='anteriores'&&!rangoHistorialInvalido.value)esperaHistorial=setTimeout(()=>void cargarHistorial(),250);
+});
 watch(identidad, () => {
+    clearTimeout(esperaHistorial);controladorHistorial?.abort();limpiarFiltrosHistorial();
     limpiarFormulario();
     bandeja.value = null;
     misReportes.value = [];
@@ -356,7 +376,7 @@ watch(identidad, () => {
     void cargarBandeja();
 }, { flush: 'sync' });
 onMounted(() => { void actualizarVista(); window.addEventListener('focus', actualizarVista); });
-onUnmounted(() => { ++solicitud; ++solicitudHistorial; controlador?.abort(); limpiarFormulario(); window.removeEventListener('focus', actualizarVista); });
+onUnmounted(() => { ++solicitud; ++solicitudHistorial; controlador?.abort(); controladorHistorial?.abort(); clearTimeout(esperaHistorial); limpiarFormulario(); window.removeEventListener('focus', actualizarVista); });
 </script>
 
 <template>
@@ -409,19 +429,31 @@ onUnmounted(() => { ++solicitud; ++solicitudHistorial; controlador?.abort(); lim
             <label>Buscar indicador o variable<input v-model="busqueda" type="search" placeholder="Clave, nombre o descripción" /></label>
             <label>Agrupación temática<select v-model="agrupacion"><option value="">Todas las agrupaciones</option><option v-for="opcion in agrupaciones" :key="opcion" :value="opcion">{{ opcion }}</option></select></label>
           </div>
-          <p class="result-count">{{ porEnviar.length }} {{ porEnviar.length === 1 ? 'captura disponible' : 'capturas disponibles' }}<span v-if="busqueda || agrupacion"> con estos filtros</span></p>
-          <p v-if="!bandeja.indicadores.length" class="message">No hay variables asignadas a tu dependencia.</p>
-          <p v-else-if="!porEnviar.length" class="empty-state">{{ busqueda || agrupacion ? 'No hay capturas disponibles con estos filtros.' : 'No tienes envíos pendientes habilitados para este periodo.' }}<span>Consulta tus entregas en Envíos anteriores.</span></p>
+          <p class="result-count">{{ porEnviar.length+observadosFiltrados.length }} registros por atender<span v-if="busqueda || agrupacion"> con estos filtros</span></p>
+          <p v-if="!bandeja.indicadores.length && !observadosAnteriores.length" class="message">No hay variables asignadas a tu dependencia.</p>
+          <p v-else-if="!porEnviar.length && !observadosFiltrados.length" class="empty-state">{{ busqueda || agrupacion ? 'No hay registros pendientes con estos filtros.' : 'No tienes envíos pendientes para este periodo.' }}<span>Consulta tus entregas en Envíos anteriores.</span></p>
 
           <ListaPaginada :elementos="porEnviar" nombre="capturas disponibles" v-slot="{ filas }">
             <div class="indicator-list">
               <button v-for="indicador in filas" :id="'captura-indicador-' + indicador.id" :key="indicador.id" type="button" class="indicator-card indicator-summary capture-row" aria-haspopup="dialog" @click="abrirCaptura(indicador.id)">
-                <div class="indicator-title"><span class="indicator-key">{{ indicador.clave }}</span><h3>{{ indicador.nombre }}</h3><p>{{ indicador.frecuencia }} · {{ indicador.variables.length }} variables</p></div>
-                <div class="summary-action"><span class="status-badge" :class="reporteActual(indicador.id)?.estado === 'observado' ? 'observado' : 'pendiente'">{{ reporteActual(indicador.id)?.estado === 'observado' ? 'Corregir observación' : 'Por capturar' }}</span><span class="period-label">Cierra el {{ formatearFecha(indicador.periodoActual.fin) }}</span><span class="open-label">Abrir captura →</span></div>
+                <div class="indicator-title"><span class="indicator-key">{{ indicador.clave }}</span><h3>{{ indicador.nombre }}</h3><p>{{ indicador.frecuencia }} · {{ indicador.variables.length }} variables</p><p v-if="reporteActual(indicador.id)?.motivoRevision">{{ reporteActual(indicador.id)?.motivoRevision }}</p></div>
+                <div class="summary-action"><span class="status-badge" :class="reporteActual(indicador.id)?.estado === 'observado' ? 'observado' : 'pendiente'">{{ reporteActual(indicador.id)?.estado === 'observado' ? 'Con observaciones' : 'Por capturar' }}</span><span class="period-label">Cierra el {{ formatearFecha(indicador.periodoActual.fin) }}</span><span v-if="reporteActual(indicador.id)?.estado==='observado' && !reporteActual(indicador.id)?.puedeCorregir" class="period-label">Corrección bloqueada</span><span class="open-label">{{ reporteActual(indicador.id)?.estado==='observado' && !reporteActual(indicador.id)?.puedeCorregir ? 'Ver observación' : 'Abrir captura' }} →</span></div>
               </button>
             </div>
           </ListaPaginada>
 
+          <section v-if="observadosFiltrados.length" class="observed-previous" aria-label="Observaciones de otros periodos">
+            <h2>Observaciones de otros periodos o asignaciones</h2>
+            <p>Estos envíos siguen pendientes de atención. Se conservan las cifras originales; el plazo de corrección no se amplía.</p>
+            <ListaPaginada :elementos="observadosFiltrados" nombre="envíos con observaciones" v-slot="{filas}">
+              <details v-for="r in filas" :key="r.id" class="indicator-card observed-card"><summary class="indicator-summary"><div class="indicator-title"><span class="indicator-key">{{ r.indicadorClave }}</span><h3>{{ r.indicadorNombre }}</h3><p>Inicio del periodo: {{ formatearFecha(r.periodoInicio) }}</p></div><span class="status-badge observado">Con observaciones</span></summary>
+                <div class="indicator-content"><p class="observation-note"><strong>Observación de Revisión</strong><br />{{ r.motivoRevision || 'Consulta el hilo de comentarios.' }}</p><p class="blocked-note">Corrección bloqueada. El plazo venció o no hay una captura habilitada para este contexto.</p>
+                  <p v-if="r.observaciones"><strong>Observaciones de Captura</strong><br />{{ r.observaciones }}</p><HistorialRevisiones :reporte-id="r.id" :version="r.version" />
+                  <dl class="submitted-values"><div v-for="v in r.variables" :key="v.id"><dt>{{ v.codigo }} · {{ v.descripcion }}</dt><dd>{{ r.valores[v.id] }} {{ v.unidadMedida }}</dd></div></dl>
+                </div>
+              </details>
+            </ListaPaginada>
+          </section>
           <details v-if="enPreparacion.length" class="preparation">
             <summary>Próximas capturas y asignaciones sin habilitar <span class="tab-count">{{ enPreparacion.length }}</span></summary>
             <p>Estas asignaciones todavía no permiten enviar datos. Su disponibilidad depende de la activación y del periodo autorizado.</p>
@@ -434,12 +466,21 @@ onUnmounted(() => { ++solicitud; ++solicitudHistorial; controlador?.abort(); lim
         </section>
 
         <section v-show="pestana === 'anteriores'" id="captura-panel-anteriores" role="tabpanel" aria-labelledby="captura-tab-anteriores" tabindex="0" class="tab-panel" :aria-busy="cargandoHistorial">
-          <div class="panel-heading"><h2>Registro de envíos</h2><p>Consulta las entregas de tu dependencia, incluidas las del periodo actual. Abre un envío para ver sus cifras y observaciones.</p></div>
+          <div class="panel-heading"><h2>Registro de envíos</h2><p>Consulta los envíos en revisión o validados de tu dependencia. Los que tienen observaciones están en Por enviar.</p></div>
+          <div class="filters history-filters">
+            <label>Buscar envío<input v-model="busquedaHistorial" type="search" maxlength="200" placeholder="Folio, clave o nombre del indicador" /></label>
+            <label>Estado<select v-model="estadoHistorial"><option value="">En revisión y validados</option><option value="enviado">En revisión</option><option value="aprobado">Validados</option></select></label>
+            <label>Inicio del periodo · desde<input v-model="desdeHistorial" type="month" :max="hastaHistorial || undefined" /></label>
+            <label>Inicio del periodo · hasta<input v-model="hastaHistorial" type="month" :min="desdeHistorial || undefined" /></label>
+          </div>
+          <button v-if="busquedaHistorial || estadoHistorial || desdeHistorial || hastaHistorial" class="btn-secundario" type="button" @click="limpiarFiltrosHistorial">Limpiar filtros</button>
+          <p v-if="rangoHistorialInvalido" class="error" role="alert">El periodo final debe ser igual o posterior al inicial.</p>
+          <p class="result-count" role="status">{{ enviosFiltrados.length }} coincidencias cargadas<span v-if="cursor"> · Hay más envíos por cargar con estos filtros.</span></p>
           <div v-if="errorHistorial" class="message error" role="alert"><p>{{ errorHistorial }}</p><button class="btn-secundario" type="button" :disabled="cargandoHistorial" @click="cargarHistorial()">Reintentar historial</button></div>
           <p v-if="cargandoHistorial" role="status" class="result-count">Consultando envíos anteriores…</p>
-          <p v-else-if="historialConsultado && !enviosRegistrados.length && !errorHistorial" class="empty-state">Todavía no has realizado envíos.</p>
+          <p v-else-if="historialConsultado && !enviosFiltrados.length && !errorHistorial" class="empty-state">No hay envíos en revisión o validados que coincidan con estos filtros.</p>
           <div class="indicator-list">
-            <ListaPaginada :elementos="enviosRegistrados" nombre="envíos anteriores" v-slot="{ filas }"><details v-for="r in filas" :key="r.id" name="captura-historial" class="indicator-card history-card">
+            <ListaPaginada :elementos="enviosFiltrados" nombre="envíos anteriores" v-slot="{ filas }"><details v-for="r in filas" :key="r.id" name="captura-historial" class="indicator-card history-card">
               <summary class="indicator-summary">
                 <div class="indicator-title"><span class="indicator-key">{{ r.indicadorClave }}</span><h3>{{ r.indicadorNombre }}</h3><p>Inicio del periodo: {{ formatearFecha(r.periodoInicio) }} · versión {{ r.version }}</p></div>
                 <div class="summary-action"><span class="status-badge" :class="r.estado">{{ estadoReporte(r) }}</span><span class="summary-chevron" aria-hidden="true"></span></div>
@@ -449,8 +490,6 @@ onUnmounted(() => { ++solicitud; ++solicitudHistorial; controlador?.abort(); lim
                 <p v-if="r.motivoRevision" class="observation-note" role="status"><strong>Última observación de Revisión</strong><br />{{ r.motivoRevision }}</p>
                 <HistorialRevisiones :reporte-id="r.id" :version="r.version" />
                 <dl class="submitted-values"><div v-for="v in r.variables" :key="v.id"><dt><span class="variable-code">{{ v.codigo }}</span> {{ v.descripcion }}</dt><dd>{{ r.valores[v.id] }} <span>{{ v.unidadMedida }}</span></dd></div></dl>
-                <p v-if="r.estado === 'observado' && !r.puedeCorregir" class="blocked-note">Corrección bloqueada. El plazo venció o el contexto no está habilitado; la autorización posterior al cierre sigue pendiente.</p>
-                <button v-if="r.estado === 'observado' && r.puedeCorregir && bandeja.indicadores.some(i => i.id === r.indicadorId && pendienteDeEnvio(i))" class="btn-secundario" type="button" @click="abrirCaptura(r.indicadorId)">Ir a corregir captura</button>
                 <details v-if="r.fuentes?.referencias.length" class="source-disclosure"><summary>Fuentes automáticas utilizadas</summary><FuentesAutomaticas :fuentes="r.fuentes" conservadas /></details>
               </div>
             </details></ListaPaginada>
@@ -474,7 +513,7 @@ onUnmounted(() => { ++solicitud; ++solicitudHistorial; controlador?.abort(); lim
                 <div v-if="reporteActual(indicador.id)?.estado === 'observado'" class="observation-note" role="status">
                   <p><strong>Observación de Seguimiento</strong><br />{{ reporteActual(indicador.id)?.motivoRevision }}</p>
                   <button type="button" class="btn-secundario" :disabled="cargando || estado(indicador.id).enviando" @click="recuperarReporte(indicador.id)">Restaurar valores enviados</button>
-                  <p v-if="!puedeCapturar(indicador) && !cargando">El envío cambió de versión. Restaura sus valores antes de corregir.</p>
+                  <p v-if="!reporteActual(indicador.id)?.puedeCorregir">Corrección bloqueada. El plazo venció o el contexto no está habilitado.</p><p v-else-if="versiones[claveFormulario(indicador.id)] !== reporteActual(indicador.id)?.version && !cargando">El envío cambió de versión. Restaura sus valores antes de corregir.</p>
                 </div>
                 <HistorialRevisiones v-if="reporteActual(indicador.id)" :reporte-id="reporteActual(indicador.id)!.id" :version="reporteActual(indicador.id)!.version" />
                 <form class="capture-form" @submit.prevent="enviarReporte(indicador)">
@@ -516,6 +555,7 @@ onUnmounted(() => { ++solicitud; ++solicitudHistorial; controlador?.abort(); lim
 </template>
 
 <style scoped>
+.observed-previous{margin-top:24px}.observed-previous>p{color:var(--siip-muted);font-size:14px;line-height:1.6}.observed-card{margin:12px 0}.history-filters{margin-bottom:16px}
 .capture-row{width:100%;font:inherit;text-align:left;color:inherit;background:var(--siip-surface)}.open-label{font-size:13px;color:var(--siip-action)}
 .modal-backdrop{position:fixed;inset:0;z-index:1000;background:#18222b88;display:flex;align-items:center;justify-content:center;padding:24px}.capture-dialog{width:min(900px,100%);max-height:calc(100dvh - 48px);overflow-y:auto;background:var(--siip-surface);border-radius:var(--siip-radius-modal);box-shadow:0 20px 70px #0003;overflow-wrap:anywhere}.modal-heading{position:sticky;top:0;z-index:1;background:var(--siip-surface);display:flex;align-items:flex-start;justify-content:space-between;gap:24px;padding:24px;border-bottom:1px solid var(--siip-line)}.modal-heading>button{flex-shrink:0;white-space:nowrap}.modal-heading p{margin:4px 0;font-size:14px}.documentary-info{padding:20px 24px}.documentary-info dl{display:grid;grid-template-columns:1fr 1fr;gap:16px}.documentary-info dt{font-size:13px;font-weight:650}.documentary-info dd{font-size:14px;line-height:1.6;margin:4px 0 0;color:var(--siip-muted)}.documentary-info dl>div:nth-child(-n+2){grid-column:1/-1}.pdf-temporal{margin-top:20px;border:1px solid var(--siip-line);border-radius:var(--siip-radius-control);padding:16px}.pdf-temporal label{display:grid;gap:8px;font-size:14px}.pdf-temporal p{font-size:13px;color:var(--siip-muted)}.pdf-temporal input{max-width:100%}.modal-content{border-top:0}
 @media(max-width:700px){.modal-backdrop{padding:8px}.capture-dialog{max-height:calc(100dvh - 16px)}.modal-heading{padding:16px;gap:12px}.documentary-info{padding:16px}.documentary-info dl{grid-template-columns:1fr}.modal-heading h2{font-size:17px}}

@@ -179,3 +179,27 @@ Pruebas: 112 frontend y 14 backend aprobadas; tipos y compilación comprobados.
 Chrome verificó el hilo, ambos perfiles y 50 → 75 a 390/1440 px, sin desbordamiento.
 Evidencias sintéticas: `../QA-hilo-2026-12-09/`. Sin migraciones, consultas o
 modificaciones de PostgreSQL real.
+
+## Observados pendientes y búsqueda del historial — 09/12/2026
+
+Los reportes con observaciones quedan en **Por enviar**, incluidos los de periodos
+anteriores. Los del periodo actual abren su modal habitual; los de otro periodo o
+sin asignación actual habilitada muestran sus cifras, motivo e hilo en consulta.
+Un registro vencido conserva «Corrección bloqueada»: moverlo de bandeja no cambia
+el plazo ni permite reenviar cifras tardías. Al corregir y reenviar, pasa a
+**Envíos anteriores** como En revisión.
+
+Envíos anteriores excluye observados y ofrece búsqueda por folio/clave/nombre del
+indicador, estado En revisión/Validado y rango Desde/Hasta del mes de inicio del
+periodo, con botón Limpiar filtros. La búsqueda ignora acentos. Los filtros se
+aplican también desde el servidor, antes de paginar, para encontrar registros aún
+no descargados. La pantalla indica coincidencias cargadas y conserva Cargar más.
+Las nuevas búsquedas cancelan o descartan respuestas anteriores y reinician la
+paginación, sin alterar valores o PDF temporales de una captura abierta.
+
+Comprobación: 115 pruebas frontend, 14 backend de HTTP, permisos, filtros, reportes,
+demo y SQL aprobadas; tipos/compilación comprobados. Chrome verificó nueve casos
+por vista y anchura a 390/1440 px: observados actuales/anteriores, lectura de
+vencidos, historial sin observados, búsqueda de un envío ausente de la página
+inicial, filtros combinados, limpieza y ausencia de desbordamiento. Evidencia
+sintética en `../QA-bandejas-2026-12-09/`. No se consultó ni modificó PostgreSQL real.

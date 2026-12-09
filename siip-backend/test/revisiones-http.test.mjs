@@ -51,6 +51,17 @@ test('revisiones: observa sin tocar el comentario de Captura y conserva historia
   assert.equal((await app.inject({url:path,headers})).statusCode,403);
   assert.equal(calls.filter(c=>c.sql.includes('FROM auditoria_reportes a')).length,antes);
   account.dependencia_id='7';assert.equal((await app.inject({url:path,headers})).statusCode,200);
+  const propios=await app.inject({url:'/api/v1/operacion/reportes?periodo=anteriores&busqueda='+encodeURIComponent("ÁREA_%' OR 1=1")+'&estado=aprobado&desde=2026-01&hasta=2026-10',headers});
+  assert.equal(propios.statusCode,200,propios.body);
+  const consulta=calls.findLast(c=>c.sql.includes("translate(lower(concat_ws"));
+  assert.deepEqual(consulta.params.slice(0,3),['7','2026-12-09',null]);
+  assert.equal(consulta.params[3],"area\\_\\%' or 1=1");
+  assert.deepEqual(consulta.params.slice(4),['aprobado','2026-01-01','2026-10-01']);
+  assert.match(consulta.sql,/r.estado IN \('enviado','aprobado'\)/);
+  assert.doesNotMatch(consulta.sql,/OR 1=1/);
+  const bandeja=await app.inject({url:'/api/v1/operacion/reportes?periodo=bandeja',headers});assert.equal(bandeja.statusCode,200,bandeja.body);
+  assert.match(calls.findLast(c=>c.sql.includes("translate(lower(concat_ws")).sql,/r.estado='observado' OR/);
+  for(const query of ['desde=2026-13','desde=2026-10&hasta=2026-01','estado=observado','busqueda='+encodeURIComponent('x'.repeat(201))])assert.equal((await app.inject({url:'/api/v1/operacion/reportes?periodo=anteriores&'+query,headers})).statusCode,422);
   account.rol='revision';const list=await app.inject({url:'/api/v1/operacion/seguimiento/reportes?estado=observado',headers});assert.equal(list.statusCode,200,list.body);
   assert.deepEqual(calls.findLast(c=>c.sql.includes("$1::text='todos'")).params,['observado',null]);
   assert.equal((await app.inject({url:'/api/v1/operacion/seguimiento/reportes?estado=otro',headers})).statusCode,422);

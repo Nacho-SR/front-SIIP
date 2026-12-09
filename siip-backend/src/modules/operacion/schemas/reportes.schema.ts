@@ -17,5 +17,10 @@ export const revisionReporteSchema = z.strictObject({
 export const reporteParamsSchema = z.strictObject({ id: idSchema });
 export const paginaReportesSchema = z.strictObject({ cursor: idSchema.optional() });
 export const bandejaRevisionSchema = paginaReportesSchema.extend({ estado: z.enum(['enviado', 'observado', 'aprobado', 'todos']).default('enviado') });
-export const reportesPropiosSchema = paginaReportesSchema.extend({ periodo: z.enum(['actual', 'anteriores']).default('actual') });
+const mesSchema = z.string().regex(/^(?:19|[2-9]\d)\d{2}-(?:0[1-9]|1[0-2])$/);
+export const reportesPropiosSchema = paginaReportesSchema.extend({
+    periodo: z.enum(['actual', 'anteriores', 'bandeja']).default('actual'),
+    busqueda: z.string().trim().max(200).optional(), estado: z.enum(['enviado','aprobado']).optional(),
+    desde: mesSchema.optional(), hasta: mesSchema.optional(),
+}).refine(v=>!v.desde || !v.hasta || v.desde<=v.hasta,{path:['hasta'],message:'El periodo final debe ser igual o posterior al inicial.'});
 export const resultadosQuerySchema = z.strictObject({ corte: z.string().regex(/^(?:19|[2-9]\d)\d{2}-(?:0[1-9]|1[0-2])$/).optional() });

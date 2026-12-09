@@ -142,7 +142,7 @@ test('PostgreSQL aislado: cierre, roles, envíos versionados, validación conjun
       [f.id,deps[0].id,JSON.stringify({[n]:'1'}),accounts[0].id,m.id]);
     const page1=(await call(0,'GET','/reportes?periodo=anteriores')).json();assert.equal(page1.reportes.length,50);assert(page1.siguienteCursor);
     const page2=(await call(0,'GET','/reportes?periodo=anteriores&cursor='+page1.siguienteCursor)).json();
-    assert.equal(new Set([...page1.reportes,...page2.reportes].map(r=>r.id)).size,62);assert.equal(page2.siguienteCursor,null);
+    assert.equal(new Set([...page1.reportes,...page2.reportes].map(r=>r.id)).size,61);assert.equal(page2.siguienteCursor,null);
     const actualCompleto=(await preview()).json();
     const aprobacionActual=await approve(a.json().id,resent.json().version,actualCompleto.versionesConjunto);
     assert.equal(aprobacionActual.statusCode,200,aprobacionActual.body);
