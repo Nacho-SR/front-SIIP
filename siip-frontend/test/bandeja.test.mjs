@@ -206,12 +206,40 @@ test('paginación común muestra 5, 10 o 15 registros y limita la última págin
   }
 });
 
-test('el modal de captura muestra ficha sin método y oculta las fuentes cuando no usa variables fijas',async()=>{
-  for(const tieneReferenciasFijas of [false,true]){
-    const {html}=await render(s=>{s.bandeja={...vigente,indicadores:[{...vigente.indicadores[0],tieneReferenciasFijas}]};s.cargando=false;s.reportesComprobados=true;s.indicadorAbierto=indicador.id;s.fichas={[indicador.id]:{id:indicador.id,definicion:'Definición comprobada',objetivo:'Objetivo comprobado',unidad:'%',fuente:'Fuente institucional',algoritmo:'FORMULA_QUE_NO_SE_MUESTRA'}};});
-    assert.match(html,/role="dialog"/);assert.match(html,/Definición comprobada/);assert.match(html,/Objetivo comprobado/);assert.match(html,/type="file"/);
-    assert.doesNotMatch(html,/FORMULA_QUE_NO_SE_MUESTRA/);
-    assert.equal(html.includes('Consultar fuentes automáticas'),tieneReferenciasFijas);
+test('el modal muestra definición y medio de verificación junto al calendario y al historial de la captura', async () => {
+  for (const tieneReferenciasFijas of [false, true]) {
+    const { html } = await render(s => {
+      const prueba = {
+        ...vigente.indicadores[0],
+        tieneReferenciasFijas,
+        calendarioPrueba: { fechaAlta: '2026-11-01', fechaActual: '2026-11-23', version: 1 },
+      };
+      s.bandeja = { ...vigente, indicadores: [prueba] };
+      s.cargando = false;
+      s.reportesComprobados = true;
+      s.indicadorAbierto = indicador.id;
+      s.misReportes = [envio()];
+      s.fichas = {
+        [indicador.id]: {
+          id: indicador.id,
+          definicion: 'Definición comprobada',
+          fuente: 'Registro institucional <anexo>\nBitácora del periodo',
+          objetivo: 'Objetivo comprobado',
+          unidad: '%',
+          algoritmo: 'FORMULA_QUE_NO_SE_MUESTRA',
+        },
+      };
+    });
+    const modal = html.split('role="dialog"')[1];
+    assert.ok(modal, 'La ficha debe estar en el modal de captura');
+    assert.match(modal, /<dt[^>]*>Definición<\/dt><dd[^>]*>Definición comprobada<\/dd>/);
+    assert.match(modal, /<dt[^>]*>Medio de verificación<\/dt><dd[^>]*>Registro institucional &lt;anexo&gt;\nBitácora del periodo<\/dd>/);
+    assert.match(modal, /Objetivo comprobado/);
+    assert.match(modal, /Indicador de prueba · calendario compartido/);
+    assert.match(modal, /class="historial-revisiones"/);
+    assert.match(modal, /type="file"/);
+    assert.doesNotMatch(modal, /FORMULA_QUE_NO_SE_MUESTRA/);
+    assert.equal(modal.includes('Consultar fuentes automáticas'), tieneReferenciasFijas);
   }
 });
 

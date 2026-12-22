@@ -103,6 +103,16 @@ function cerrarModal() { if (capturaSeleccionada.value && estado(capturaSeleccio
 useDialogFocus(dialogo, modalAbierto, cerrarModal);
 type Ficha = {id: string; definicion: string; objetivo: string; unidad: string; fuente: string; desagregacion: string; meta: string; periodoCumplimiento: string};
 const fichas = ref<Record<string, Ficha>>({}), cargandoFicha = ref(false), errorFicha = ref('');
+const fichaSeleccionada = computed(() => capturaSeleccionada.value ? fichas.value[capturaSeleccionada.value.id] : undefined);
+const camposFicha = [
+    ['definicion', 'Definición'],
+    ['fuente', 'Medio de verificación'],
+    ['objetivo', 'Objetivo'],
+    ['unidad', 'Unidad de medida'],
+    ['desagregacion', 'Desagregación'],
+    ['meta', 'Meta'],
+    ['periodoCumplimiento', 'Periodo de cumplimiento'],
+] as const;
 const pdfTemporales = reactive<Record<string, File>>({}), erroresPdf = reactive<Record<string, string>>({}), lecturasPdf = reactive<Record<string, number>>({});
 let solicitudFicha = 0;
 async function cargarFicha(id: string) {
@@ -514,7 +524,15 @@ onUnmounted(() => { ++solicitud; ++solicitudHistorial; controlador?.abort(); con
         <section class="documentary-info" aria-label="Ficha del indicador">
           <p v-if="cargandoFicha" role="status">Consultando ficha del indicador…</p>
           <div v-if="errorFicha" role="alert"><p>{{ errorFicha }}</p><button type="button" class="btn-secundario" @click="cargarFicha(capturaSeleccionada.id)">Reintentar ficha</button></div>
-          <dl v-if="fichas[capturaSeleccionada.id]"><template v-for="[campo, titulo] in [['definicion','Definición'],['objetivo','Objetivo'],['unidad','Unidad de medida'],['fuente','Fuente de información'],['desagregacion','Desagregación'],['meta','Meta'],['periodoCumplimiento','Periodo de cumplimiento']]" :key="campo"><div v-if="fichas[capturaSeleccionada.id]![campo as keyof Ficha]"><dt>{{ titulo }}</dt><dd>{{ fichas[capturaSeleccionada.id]![campo as keyof Ficha] }}</dd></div></template></dl>
+          <dl v-if="fichaSeleccionada">
+            <template v-for="[campo, titulo] in camposFicha" :key="campo">
+              <div v-if="fichaSeleccionada[campo]?.trim()"
+                :class="{ 'documentary-text': campo === 'definicion' || campo === 'fuente' || campo === 'objetivo' }">
+                <dt>{{ titulo }}</dt>
+                <dd>{{ fichaSeleccionada[campo] }}</dd>
+              </div>
+            </template>
+          </dl>
         </section>
         <template v-for="indicador in [capturaSeleccionada]" :key="claveFormulario(indicador.id)">
               <div class="indicator-content modal-content">
@@ -569,7 +587,7 @@ onUnmounted(() => { ++solicitud; ++solicitudHistorial; controlador?.abort(); con
 .test-calendars summary{cursor:pointer;font-weight:600}.test-calendars p{font-size:13px;line-height:1.6;color:var(--siip-muted);margin:12px 0}.test-calendars>div{display:flex;flex-wrap:wrap;gap:12px}.test-calendars button{max-width:100%;white-space:normal;text-align:left;overflow-wrap:anywhere}
 .observed-previous{margin-top:24px}.observed-previous>p{color:var(--siip-muted);font-size:14px;line-height:1.6}.observed-card{margin:12px 0}.history-filters{margin-bottom:16px}
 .capture-row{width:100%;font:inherit;text-align:left;color:inherit;background:var(--siip-surface)}.open-label{font-size:13px;color:var(--siip-action)}
-.modal-backdrop{position:fixed;inset:0;z-index:1000;background:#18222b88;display:flex;align-items:center;justify-content:center;padding:24px}.capture-dialog{width:min(900px,100%);max-height:calc(100dvh - 48px);overflow-y:auto;background:var(--siip-surface);border-radius:var(--siip-radius-modal);box-shadow:0 20px 70px #0003;overflow-wrap:anywhere}.modal-heading{position:sticky;top:0;z-index:1;background:var(--siip-surface);display:flex;align-items:flex-start;justify-content:space-between;gap:24px;padding:24px;border-bottom:1px solid var(--siip-line)}.modal-heading>button{flex-shrink:0;white-space:nowrap}.modal-heading p{margin:4px 0;font-size:14px}.documentary-info{padding:20px 24px}.documentary-info dl{display:grid;grid-template-columns:1fr 1fr;gap:16px}.documentary-info dt{font-size:13px;font-weight:650}.documentary-info dd{font-size:14px;line-height:1.6;margin:4px 0 0;color:var(--siip-muted)}.documentary-info dl>div:nth-child(-n+2){grid-column:1/-1}.pdf-temporal{margin-top:20px;border:1px solid var(--siip-line);border-radius:var(--siip-radius-control);padding:16px}.pdf-temporal label{display:grid;gap:8px;font-size:14px}.pdf-temporal p{font-size:13px;color:var(--siip-muted)}.pdf-temporal input{max-width:100%}.modal-content{border-top:0}
+.modal-backdrop{position:fixed;inset:0;z-index:1000;background:#18222b88;display:flex;align-items:center;justify-content:center;padding:24px}.capture-dialog{width:min(900px,100%);max-height:calc(100dvh - 48px);overflow-y:auto;background:var(--siip-surface);border-radius:var(--siip-radius-modal);box-shadow:0 20px 70px #0003;overflow-wrap:anywhere}.modal-heading{position:sticky;top:0;z-index:1;background:var(--siip-surface);display:flex;align-items:flex-start;justify-content:space-between;gap:24px;padding:24px;border-bottom:1px solid var(--siip-line)}.modal-heading>button{flex-shrink:0;white-space:nowrap}.modal-heading p{margin:4px 0;font-size:14px}.documentary-info{padding:20px 24px}.documentary-info dl{display:grid;grid-template-columns:1fr 1fr;gap:16px}.documentary-info dt{font-size:13px;font-weight:650}.documentary-info dd{font-size:14px;line-height:1.6;margin:4px 0 0;color:var(--siip-muted)}.documentary-info .documentary-text{grid-column:1/-1}.documentary-info .documentary-text dd{white-space:pre-wrap}.pdf-temporal{margin-top:20px;border:1px solid var(--siip-line);border-radius:var(--siip-radius-control);padding:16px}.pdf-temporal label{display:grid;gap:8px;font-size:14px}.pdf-temporal p{font-size:13px;color:var(--siip-muted)}.pdf-temporal input{max-width:100%}.modal-content{border-top:0}
 @media(max-width:700px){.modal-backdrop{padding:8px}.capture-dialog{max-height:calc(100dvh - 16px)}.modal-heading{padding:16px;gap:12px}.documentary-info{padding:16px}.documentary-info dl{grid-template-columns:1fr}.modal-heading h2{font-size:17px}}
 .capture-page { max-width: 1240px; margin: 0 auto; color: var(--siip-ink); padding-bottom: 32px; overflow-wrap: anywhere; }
 .page-heading, .dependency-summary, .form-footer, .history-footer, .send-confirmation { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
