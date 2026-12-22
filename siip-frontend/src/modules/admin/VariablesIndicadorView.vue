@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import axios from 'axios';
 import { useRoute } from 'vue-router';
 
 import api from '../../core/api';
+import { useAvisosFormulario } from '../../core/avisosFormulario';
 
 import {
   obtenerIndicadorAdmin,
@@ -85,6 +86,7 @@ interface PropuestaVariable {
 // ============================================
 
 const route = useRoute();
+const desdeConsolidacion = computed(() => route.query.desde === 'consolidacion');
 
 const id = String(route.params.id);
 
@@ -111,6 +113,7 @@ const guardando = ref(false);
 
 const error = ref('');
 const mensaje = ref('');
+useAvisosFormulario(error, mensaje);
 const errorPropuestas = ref('');
 
 const original = ref('');
@@ -444,7 +447,6 @@ async function guardar() {
   if (
     !puedeEditar.value ||
     !indicador.value ||
-    !hayCambios.value ||
     !variables.value.length
   ) {
     return;
@@ -511,6 +513,11 @@ async function guardar() {
     return;
   }
 
+  if (!hayCambios.value) {
+    mensaje.value = 'Variables y dependencias confirmadas.';
+    return;
+  }
+
   guardando.value = true;
 
   try {
@@ -541,6 +548,10 @@ async function guardar() {
 // INICIALIZACIÓN
 // ============================================
 
+watch(hayCambios, cambios => {
+  if (cambios) mensaje.value = '';
+});
+
 onMounted(() => {
   void cargar();
 });
@@ -552,10 +563,10 @@ onMounted(() => {
     <!-- REGRESAR -->
 
     <router-link
-      :to="{ name: 'AdministradorIndicadores' }"
+      :to="{ name: desdeConsolidacion ? 'AdministradorVariablesConsolidadas' : 'AdministradorIndicadores' }"
       class="enlace-regresar"
     >
-      ← Regresar a Indicadores
+      ← {{ desdeConsolidacion ? 'Regresar a Variables consolidadas' : 'Regresar a Indicadores' }}
     </router-link>
 
     <!-- ENCABEZADO -->
@@ -600,8 +611,10 @@ onMounted(() => {
 
     <div
       v-if="error"
-      class="error"
+      ref="avisoError"
+      class="error ancla-formulario"
       role="alert"
+      tabindex="-1"
     >
       <p>{{ error }}</p>
 
@@ -618,14 +631,21 @@ onMounted(() => {
 
     <p
       v-if="mensaje"
-      class="mensaje"
+      ref="avisoExito"
+      class="mensaje ancla-formulario"
       role="status"
+      tabindex="-1"
     >
       {{ mensaje }}
+      <router-link
+        v-if="!hayCambios"
+        :to="{ name: 'AdministradorMetodologiaIndicador', params: { id } }"
+      >Continuar a cálculo y semáforo →</router-link>
     </p>
 
     <template v-if="indicador && cargaCompleta">
-      <p class="nota">Solo las entradas utilizadas como captura periódica requieren responsable. Fija, Calculada y Consolidada no se solicitarán como captura manual. Configura las referencias compartidas en <router-link :to="{ name: 'AdministradorVariablesFijas' }">Variables fijas</router-link> y selecciona su clave como origen en Cálculo y semáforo. La consolidación sigue pendiente.</p>
+      <p v-if="desdeConsolidacion && !indicador.activo" class="nota">En <strong>Variables y responsables</strong>, elige <strong>Consolidada</strong> como tipo de variable y selecciona el método y las dependencias aportantes.</p>
+      <p class="nota">Asigna responsables a las entradas que requieren captura periódica. En una variable consolidada, cada dependencia registra su aportación. Configura las referencias compartidas en <router-link :to="{ name: 'AdministradorVariablesFijas' }">Variables fijas</router-link> y selecciona su clave como origen en Cálculo y semáforo.</p>
 
       <!-- ===================================
            REFERENCIA DOCUMENTAL
@@ -1172,15 +1192,12 @@ onMounted(() => {
               <button
                 type="submit"
                 class="btn-principal"
-                :disabled="
-                  !hayCambios ||
-                  !variables.length
-                "
+                :disabled="!variables.length"
               >
                 {{
                   guardando
                     ? 'Guardando...'
-                    : 'Guardar variables y dependencias'
+                    : hayCambios ? 'Guardar variables y dependencias' : 'Confirmar variables y dependencias'
                 }}
               </button>
 

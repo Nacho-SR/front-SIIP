@@ -4,6 +4,7 @@
 @tailwind components;
 @tailwind utilities;
 
+.ancla-formulario { scroll-margin-top: 96px; }
 
 :root {
   --font-principal: 'Manrope', 'Segoe UI', sans-serif;

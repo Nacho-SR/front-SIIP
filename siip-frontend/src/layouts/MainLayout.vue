@@ -78,6 +78,47 @@ const estaActivo = (path: string): boolean => {
   );
 };
 
+const gruposAdmin = [
+  { titulo: 'Acceso', enlaces: [
+    { label: 'Usuarios', path: '/administrador/usuarios' },
+    { label: 'Dependencias', path: '/administrador/dependencias' }
+  ] },
+  { titulo: 'Indicadores', enlaces: [
+    { label: 'Catálogo de indicadores', path: '/administrador/indicadores' },
+    { label: 'Preparación y activación', path: '/administrador/activacion' },
+    { label: 'Agrupaciones temáticas', path: '/administrador/agrupaciones' },
+    { label: 'Familias', path: '/administrador/familias' }
+  ] },
+  { titulo: 'Variables', enlaces: [
+    { label: 'Variables fijas', path: '/administrador/variables-fijas' },
+    { label: 'Variables consolidadas', path: '/administrador/variables-consolidadas' }
+  ] },
+  { titulo: 'Operación', enlaces: [
+    { label: 'Cierres y justificaciones', path: '/administrador/cierres' },
+    { label: 'Respaldos por período', path: '/administrador/respaldos' }
+  ] }
+];
+
+const adminAbierto = ref(estaActivo('/administrador'));
+const subMenuAdminVisible = computed(() => adminAbierto.value && (!menuContraido.value || esMovil.value));
+
+function alternarAdministracion() {
+  if (menuContraido.value && !esMovil.value) {
+    menuContraido.value = false;
+    adminAbierto.value = true;
+    return;
+  }
+  adminAbierto.value = !adminAbierto.value;
+}
+
+function seccionAdminActiva(path: string): boolean {
+  if (route.name === 'AdministradorActivacionIndicador') return path === '/administrador/activacion';
+  if (route.name === 'AdministradorVariablesIndicador' && route.query.desde === 'consolidacion') {
+    return path === '/administrador/variables-consolidadas';
+  }
+  return estaActivo(path);
+}
+
 const tituloActual = computed(() => {
   const actual = menuItems.value.find(
     item => estaActivo(item.path)
@@ -126,7 +167,10 @@ const handleLogout = async () => {
 
 watch(
   () => route.fullPath,
-  () => cerrarMenuMovil()
+  () => {
+    if (estaActivo('/administrador')) adminAbierto.value = true;
+    cerrarMenuMovil();
+  }
 );
 </script>
 
@@ -207,37 +251,68 @@ watch(
         </div>
 
         <nav class="sidebar-nav">
-          <router-link
-            v-for="item in opcionesVisibles"
-            :key="item.path"
-            :to="item.path"
-            class="sidebar-link"
-            :class="{
-              activo: estaActivo(item.path)
-            }"
-            :title="
-              menuContraido
-                ? item.label
-                : undefined
-            "
-            :aria-current="
-              estaActivo(item.path)
-                ? 'page'
-                : undefined
-            "
-            @click="cerrarMenuMovil"
-          >
-            <span
-              class="sidebar-icon"
-              aria-hidden="true"
-            >
-              {{ item.icono }}
-            </span>
+          <template v-for="item in opcionesVisibles" :key="item.path">
+            <div v-if="item.path === '/administrador'" class="sidebar-admin">
+              <button
+                type="button"
+                class="sidebar-link sidebar-admin-toggle"
+                :class="{ activo: estaActivo(item.path) }"
+                :aria-label="item.label"
+                :title="menuContraido ? item.label : undefined"
+                :aria-expanded="subMenuAdminVisible"
+                aria-controls="sidebar-admin-menu"
+                @click="alternarAdministracion"
+              >
+                <span class="sidebar-icon" aria-hidden="true">{{ item.icono }}</span>
+                <span class="sidebar-label">{{ item.label }}</span>
+                <span class="sidebar-admin-chevron" aria-hidden="true">{{ subMenuAdminVisible ? '▾' : '▸' }}</span>
+              </button>
 
-            <span class="sidebar-label">
-              {{ item.label }}
-            </span>
-          </router-link>
+              <div v-show="subMenuAdminVisible" id="sidebar-admin-menu" class="sidebar-admin-menu">
+                <div v-for="grupo in gruposAdmin" :key="grupo.titulo" class="sidebar-admin-grupo">
+                  <p>{{ grupo.titulo }}</p>
+                  <router-link
+                    v-for="enlace in grupo.enlaces"
+                    :key="enlace.path"
+                    :to="enlace.path"
+                    :class="{ activo: seccionAdminActiva(enlace.path) }"
+                    :aria-current="seccionAdminActiva(enlace.path) ? (route.path === enlace.path ? 'page' : 'location') : undefined"
+                    @click="cerrarMenuMovil"
+                  >{{ enlace.label }}</router-link>
+                </div>
+              </div>
+            </div>
+            <router-link
+              v-else
+              :to="item.path"
+              class="sidebar-link"
+              :class="{
+                activo: estaActivo(item.path)
+              }"
+              :title="
+                menuContraido
+                  ? item.label
+                  : undefined
+              "
+              :aria-current="
+                estaActivo(item.path)
+                  ? 'page'
+                  : undefined
+              "
+              @click="cerrarMenuMovil"
+            >
+              <span
+                class="sidebar-icon"
+                aria-hidden="true"
+              >
+                {{ item.icono }}
+              </span>
+
+              <span class="sidebar-label">
+                {{ item.label }}
+              </span>
+            </router-link>
+          </template>
         </nav>
       </div>
 
@@ -608,6 +683,54 @@ watch(
   white-space: nowrap;
 }
 
+.sidebar-admin-toggle {
+  width: 100%;
+  text-align: left;
+}
+
+.sidebar-admin-chevron {
+  margin-left: auto;
+  color: currentColor;
+}
+
+.sidebar-admin-menu {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 8px 15px;
+  padding-left: 10px;
+  border-left: 1px solid #ffffff38;
+}
+
+.sidebar-admin-grupo p {
+  margin: 4px 0 2px;
+  padding: 0 9px;
+  color: #d8b2bd;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.sidebar-admin-grupo a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  color: #e4ced5;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.sidebar-admin-grupo a:hover,
+.sidebar-admin-grupo a.activo {
+  background: #245a81;
+  color: #fff;
+}
+
+.sidebar-admin-grupo a:focus-visible {
+  outline: 2px solid #f3d399;
+  outline-offset: -2px;
+}
+
 /* Pie de la barra lateral */
 
 .sidebar-footer {
@@ -670,6 +793,7 @@ watch(
 .menu-contraido .toggle-label,
 .menu-contraido .nav-heading,
 .menu-contraido .sidebar-label,
+.menu-contraido .sidebar-admin-chevron,
 .menu-contraido .logout-label,
 .menu-contraido .footer-copy {
   display: none;
@@ -883,6 +1007,7 @@ watch(
   .menu-contraido .brand-info,
   .menu-contraido .nav-heading,
   .menu-contraido .sidebar-label,
+  .menu-contraido .sidebar-admin-chevron,
   .menu-contraido .logout-label,
   .menu-contraido .footer-copy {
     display: block;

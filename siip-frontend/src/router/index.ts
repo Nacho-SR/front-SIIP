@@ -237,6 +237,29 @@ const routes: Array<RouteRecordRaw> = [
             component: () => import('../modules/admin/AdminVariablesFijasView.vue')
           },
           {
+            path: 'variables-fijas/nueva',
+            name: 'AdministradorNuevaVariableFija',
+            component: () => import('../modules/admin/FormularioVariableFijaView.vue')
+          },
+          {
+            path: 'variables-fijas/:id/versiones',
+            name: 'AdministradorVersionesVariableFija',
+            component: () => import('../modules/admin/FormularioVariableFijaView.vue'),
+            props: true
+          },
+          {
+            path: 'variables-consolidadas',
+            name: 'AdministradorVariablesConsolidadas',
+            component: () => import('../modules/admin/AdminIndicadoresView.vue'),
+            props: { vista: 'consolidacion' }
+          },
+          {
+            path: 'activacion',
+            name: 'AdministradorActivacion',
+            component: () => import('../modules/admin/AdminIndicadoresView.vue'),
+            props: { vista: 'activacion' }
+          },
+          {
             path: 'indicadores/:id/antecedentes',
             name: 'AdministradorAntecedentesIndicador',
             component: () => import('../modules/admin/AntecedentesIndicadorView.vue')

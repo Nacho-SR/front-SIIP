@@ -6,13 +6,16 @@ Administrador registra y autoriza las referencias externas (DEC-049). La fuente,
 la edición o año y la vigencia deben sustentarse documentalmente; implementar el
 catálogo no autoriza cifras concretas ni resuelve las fichas pendientes del cliente.
 
-En **Administración → Variables fijas** se registra clave única, nombre, unidad,
+En **Administración → Variables fijas**, el catálogo permite buscar por clave o nombre.
+**Nueva variable fija** abre el formulario de clave única, nombre, unidad,
 valor decimal, fuente y fecha «Vigente desde». Guardar registra la autorización con
 el ID de Administrador y la fecha del servidor. La clave se normaliza a mayúsculas.
 Los valores viajan como cadenas decimales, sin redondearlos mediante `Number`.
 
-La definición se conserva. Para actualizar el valor se selecciona la referencia y
-se registra una nueva versión con vigencia posterior a la última registrada.
+**Registrar versión** abre el formulario de la referencia, con su definición en
+solo lectura y una vigencia que debe ser posterior a la última registrada. **Ver
+historial** abre directamente la lista de versiones. Ambos listados permiten
+mostrar 5, 10 o 15 registros por página.
 No hay edición ni eliminación del historial por API. Se muestran las últimas 100
 versiones y el total; las anteriores permanecen en la base. «Última versión
 registrada» puede referirse a una fecha futura y no equivale al valor aplicable hoy.

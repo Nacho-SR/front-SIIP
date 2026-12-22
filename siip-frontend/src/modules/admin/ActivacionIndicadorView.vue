@@ -11,6 +11,7 @@ import {
 import axios from 'axios';
 import { useRoute } from 'vue-router';
 import api from '../../core/api';
+import { useAvisosFormulario } from '../../core/avisosFormulario';
 import {
   obtenerIndicadorAdmin,
   type IndicadorAdmin
@@ -71,6 +72,7 @@ const mesesPorFrecuencia: Record<Frecuencia, number> = {
 };
 
 const route = useRoute();
+const desdeActivacion = computed(() => route.query.desde === 'activacion');
 const auth = useAuthStore();
 
 const id = computed(() =>
@@ -105,6 +107,7 @@ const cargaCompleta = ref(false);
 
 const error = ref('');
 const mensaje = ref('');
+useAvisosFormulario(error, mensaje);
 
 // ======================================================
 // VALIDACIÓN DEL PERÍODO
@@ -476,9 +479,9 @@ onUnmounted(() => {
     :aria-busy="cargando"
   >
     <router-link
-      :to="{ name: 'AdministradorIndicadores' }"
+      :to="{ name: desdeActivacion ? 'AdministradorActivacion' : 'AdministradorIndicadores' }"
     >
-      ← Regresar a Indicadores
+      ← {{ desdeActivacion ? 'Regresar a Preparación y activación' : 'Regresar a Indicadores' }}
     </router-link>
 
     <div class="panel-header">
@@ -553,7 +556,7 @@ onUnmounted(() => {
       Comprobando configuración…
     </p>
 
-    <div v-if="error" class="error" role="alert">
+    <div v-if="error" ref="avisoError" class="error ancla-formulario" role="alert" tabindex="-1">
       <p>{{ error }}</p>
 
       <button
@@ -566,7 +569,7 @@ onUnmounted(() => {
       </button>
     </div>
 
-    <p v-if="mensaje" class="mensaje" role="status">
+    <p v-if="mensaje" ref="avisoExito" class="mensaje ancla-formulario" role="status" tabindex="-1">
       {{ mensaje }}
     </p>
 

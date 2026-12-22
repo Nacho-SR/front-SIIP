@@ -480,11 +480,7 @@
 @media (prefers-reduced-motion: reduce) {
 }
 
-.admin .admin-nav { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 24px; }
-.admin .admin-nav a { display:inline-flex; align-items:center; min-height:44px; padding:8px 16px; border:1px solid var(--line); border-radius:9px; background:white; color:var(--wine); font-weight:750; font-size:14px; text-decoration:none; }
-.admin .admin-nav a.activo { background:var(--wine); color:white; border-color:var(--wine); }
-.admin .admin-nav a:focus-visible, .admin a:focus-visible, .admin-modal a:focus-visible { outline:3px solid var(--siip-focus); outline-offset:3px; }
-.admin .admin-nav a:hover { border-color:var(--wine); }
+.admin a:focus-visible, .admin-modal a:focus-visible { outline:3px solid var(--siip-focus); outline-offset:3px; }
 .admin .mensaje a { color:inherit; text-underline-offset:3px; }
 .admin .mensaje { flex-wrap:wrap; overflow-wrap:anywhere; }
 .admin .tabla-dependencias table { min-width:640px; }

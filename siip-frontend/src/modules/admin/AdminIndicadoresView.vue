@@ -20,6 +20,22 @@ import {
 // ============================================
 
 const router = useRouter();
+const props = withDefaults(defineProps<{ vista?: 'catalogo' | 'consolidacion' | 'activacion' }>(), { vista: 'catalogo' });
+const encabezados = {
+  catalogo: {
+    titulo: 'Gestión de indicadores',
+    descripcion: 'Consulta, edita y administra las fichas metodológicas registradas en SIIP Salamanca.'
+  },
+  consolidacion: {
+    titulo: 'Variables consolidadas',
+    descripcion: 'Elige el indicador para consultar sus variables o configurar el método de consolidación y las dependencias aportantes.'
+  },
+  activacion: {
+    titulo: 'Preparación y activación',
+    descripcion: 'Elige el indicador para revisar sus requisitos, configurar la activación o consultar el período de inicio registrado.'
+  }
+};
+const encabezado = computed(() => encabezados[props.vista]);
 
 const busqueda = ref('');
 
@@ -250,15 +266,15 @@ onMounted(() => {
           CATÁLOGO METODOLÓGICO
         </span>
 
-        <h2>Gestión de indicadores</h2>
+        <h2>{{ encabezado.titulo }}</h2>
 
         <p>
-          Consulta, edita y administra las fichas
-          metodológicas registradas en SIIP Salamanca.
+          {{ encabezado.descripcion }}
         </p>
       </div>
 
       <button
+        v-if="vista === 'catalogo'"
         type="button"
         class="btn-principal"
         @click="nuevoIndicador"
@@ -449,6 +465,7 @@ onMounted(() => {
                 }}
               </span>
               <router-link
+                v-if="vista === 'catalogo'"
                 class="preparacion-link"
                 :to="{ name: 'AdministradorActivacionIndicador', params: { id: indicador.id } }"
                 :aria-label="`Ver preparación de ${indicador.campos.nombre}`"
@@ -458,7 +475,19 @@ onMounted(() => {
             <!-- ACCIONES -->
 
             <td>
-              <div class="acciones-iconos">
+              <router-link
+                v-if="vista === 'consolidacion'"
+                class="preparacion-link"
+                :to="{ name: 'AdministradorVariablesIndicador', params: { id: indicador.id }, query: { desde: 'consolidacion' } }"
+                :aria-label="`${indicador.activo ? 'Consultar' : 'Configurar'} consolidación de ${indicador.campos.nombre}`"
+              >{{ indicador.activo ? 'Consultar consolidación' : 'Configurar consolidación' }}</router-link>
+              <router-link
+                v-else-if="vista === 'activacion'"
+                class="preparacion-link"
+                :to="{ name: 'AdministradorActivacionIndicador', params: { id: indicador.id }, query: { desde: 'activacion' } }"
+                :aria-label="`${indicador.activo ? 'Ver activación' : 'Revisar preparación'} de ${indicador.campos.nombre}`"
+              >{{ indicador.activo ? 'Ver activación' : 'Revisar preparación' }}</router-link>
+              <div v-else class="acciones-iconos">
 
                 <!-- CONFIGURAR VARIABLES -->
 

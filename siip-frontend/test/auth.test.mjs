@@ -13,7 +13,7 @@ const usuario = {
 };
 const anonymous = { usuario: null, csrf_token: 'csrf-anonimo-de-prueba' };
 const authenticated = { usuario, csrf_token: 'csrf-autenticado-de-prueba' };
-let vite, api, router, useAuthStore, auth, requests, responses, AdminUsuariosView, AdminDependenciasView, AdminVariablesFijasView, AdminView, AdminIndicadoresView, VariablesIndicadorView, MetodologiaIndicadorView, ActivacionIndicadorView, MainLayout, LoginView, DashboardView, NuevoIndicadorView, RestablecerView, ClasificacionesGestion, SimuladorCalculo;
+let vite, api, router, useAuthStore, auth, requests, responses, AdminUsuariosView, AdminDependenciasView, AdminVariablesFijasView, FormularioVariableFijaView, AdminIndicadoresView, VariablesIndicadorView, MetodologiaIndicadorView, ActivacionIndicadorView, MainLayout, LoginView, DashboardView, NuevoIndicadorView, RestablecerView, ClasificacionesGestion, SimuladorCalculo;
 
 before(async () => {
   vite = await createServer({
@@ -35,7 +35,7 @@ before(async () => {
   ({ default: AdminUsuariosView } = await vite.ssrLoadModule('/src/modules/admin/AdminUsuariosView.vue'));
   ({ default: AdminDependenciasView } = await vite.ssrLoadModule('/src/modules/admin/AdminDependenciasView.vue'));
   ({ default: AdminVariablesFijasView } = await vite.ssrLoadModule('/src/modules/admin/AdminVariablesFijasView.vue'));
-  ({ default: AdminView } = await vite.ssrLoadModule('/src/modules/admin/AdminView.vue'));
+  ({ default: FormularioVariableFijaView } = await vite.ssrLoadModule('/src/modules/admin/FormularioVariableFijaView.vue'));
   ({ default: AdminIndicadoresView } = await vite.ssrLoadModule('/src/modules/admin/AdminIndicadoresView.vue'));
   ({ default: VariablesIndicadorView } = await vite.ssrLoadModule('/src/modules/admin/VariablesIndicadorView.vue'));
   ({ default: MetodologiaIndicadorView } = await vite.ssrLoadModule('/src/modules/admin/MetodologiaIndicadorView.vue'));
@@ -185,9 +185,11 @@ const referenciaFija = { id: '9007199254740993', clave: 'POBLACION', nombre: 'Po
   ultimaVersion: { id: '1', version: 1, valor: '100000.25', fuente: 'Fuente sintética', vigenteDesde: '2027-01-01', autorizadoPor: '1', autorizadoEn: '2026-12-08T12:00:00.000Z' } };
 const historialFijo = { ...referenciaFija, valores: [referenciaFija.ultimaVersion] };
 test('Variables fijas registra y autoriza sin perder precisión, y conserva el historial al añadir un valor', async () => {
+  auth.initialized = true;
   auth.user = { ...usuario, rol: 'administrador' };
+  await router.replace({ name: 'AdministradorNuevaVariableFija' });
   responses.push({ data: [] });
-  const { state } = await renderComponent(AdminVariablesFijasView);
+  const { state } = await renderComponent(FormularioVariableFijaView);
   await setImmediate();
   assert.equal(state.comprobado, true);
   Object.assign(state.formulario, { clave: 'POBLACION', nombre: 'Población municipal', unidadMedida: 'personas', valor: '100000.25', fuente: 'Fuente sintética', vigenteDesde: '2027-01-01' });
@@ -196,30 +198,75 @@ test('Variables fijas registra y autoriza sin perder precisión, y conserva el h
   assert.equal(JSON.parse(requests.at(-1).data).valor, '100000.25');
   assert.equal(JSON.parse(requests.at(-1).data).autorizadoPor, undefined);
   assert.equal(state.seleccionada.ultimaVersion.version, 1);
-  Object.assign(state.formulario, { valor: '100001.125', fuente: 'Fuente siguiente', vigenteDesde: '2028-01-01' });
-  responses.push({ status: 409, data: { detail: 'La referencia cambió. Recarga.' } });
+  const totalTrasAlta = requests.length;
   await state.guardar();
-  assert.equal(state.formulario.valor, '100001.125'); assert.equal(state.seleccionada.valores.length, 1);
-  assert.equal(JSON.parse(requests.at(-1).data).version, 1);
-  assert.equal(state.error, 'La referencia cambió. Recarga.');
-  state.nueva(); assert.equal(state.creando, true); assert.equal(state.formulario.valor, '');
+  assert.equal(requests.length, totalTrasAlta);
+
+  await router.replace({ name: 'AdministradorVersionesVariableFija', params: { id: referenciaFija.id } });
+  responses.push({ data: historialFijo });
+  const { state: version } = await renderComponent(FormularioVariableFijaView, undefined, { id: referenciaFija.id });
+  await setImmediate();
+  assert.equal(requests.at(-1).url, `/administracion/variables-fijas/${referenciaFija.id}`);
+  Object.assign(version.formulario, { valor: '100001.125', fuente: 'Fuente siguiente', vigenteDesde: '2028-01-01' });
+  responses.push({ status: 409, data: { codigo: 'REFERENCIA_DESACTUALIZADA', detail: 'La referencia cambió. Recarga.' } });
+  await version.guardar();
+  assert.equal(version.formulario.valor, '100001.125');
+  assert.equal(version.seleccionada.valores.length, 1);
+  assert.equal(requests.at(-1).url, `/administracion/variables-fijas/${referenciaFija.id}/valores`);
+  assert.deepEqual(JSON.parse(requests.at(-1).data), { version: 1, valor: '100001.125', fuente: 'Fuente siguiente', vigenteDesde: '2028-01-01' });
+  assert.equal(version.error, 'La referencia cambió. Recarga.');
+  assert.equal(version.bloqueado, true);
+
+  const siguiente = { ...referenciaFija.ultimaVersion, id: '2', version: 2, valor: '100000.375', vigenteDesde: '2027-06-01' };
+  const actualizado = { ...historialFijo, ultimaVersion: siguiente, valores: [siguiente, ...historialFijo.valores] };
+  responses.push({ data: actualizado }); await version.cargar();
+  assert.equal(version.formulario.valor, '100001.125');
+  const nueva = { ...siguiente, id: '3', version: 3, valor: '100001.125', fuente: 'Fuente siguiente', vigenteDesde: '2028-01-01' };
+  responses.push({ data: { ...actualizado, ultimaVersion: nueva, valores: [nueva, ...actualizado.valores] } });
+  await version.guardar();
+  assert.equal(JSON.parse(requests.at(-1).data).version, 2);
+  assert.deepEqual(version.seleccionada.valores.map(v => v.version), [3, 2, 1]);
+  assert.match(version.mensaje, /Versión 3 registrada/);
 });
 test('Variables fijas bloquea escrituras ante carga fallida, otros perfiles y sesión cambiada', async () => {
   for (const rol of ['captura', 'revision', 'consulta']) {
+    auth.initialized = true;
     auth.user = { ...usuario, rol };
-    const { state } = await renderComponent(AdminVariablesFijasView);
+    for (const name of ['AdministradorNuevaVariableFija', 'AdministradorVersionesVariableFija']) {
+      await router.replace({ name, ...(name === 'AdministradorVersionesVariableFija' ? { params: { id: referenciaFija.id } } : {}) });
+      assert.notEqual(router.currentRoute.value.name, name);
+    }
+    const { state } = await renderComponent(FormularioVariableFijaView);
     await state.cargar(); await state.guardar(); assert.equal(state.comprobado, false);
   }
   assert.equal(requests.length, 0);
   auth.user = { ...usuario, rol: 'administrador' };
   responses.push({ status: 503, data: { detail: 'Falta SQL 013.' } });
-  const { state } = await renderComponent(AdminVariablesFijasView);
+  const { state } = await renderComponent(FormularioVariableFijaView, undefined, { id: referenciaFija.id });
   await setImmediate(); await state.guardar(); assert.equal(requests.length, 1); assert.equal(state.bloqueado, true);
   let resolve;
   api.defaults.adapter = config => new Promise(done => { resolve = data => done({ data, status: 200, config, headers: {}, statusText: '' }); });
   const pending = state.cargar(); await setImmediate();
-  auth.user = null; await state.cargar(); resolve([referenciaFija]); await pending;
-  assert.deepEqual(state.referencias, []); assert.equal(state.comprobado, false);
+  auth.user = null; await state.cargar(); resolve(historialFijo); await pending;
+  assert.equal(state.seleccionada, null); assert.equal(state.comprobado, false);
+});
+
+test('el catálogo de referencias enlaza el alta, la versión y su historial y usa paginación', async () => {
+  auth.initialized = true;
+  auth.user = { ...usuario, rol: 'administrador' };
+  await router.replace({ name: 'AdministradorVariablesFijas' });
+  responses.push({ data: [referenciaFija] });
+  const { html } = await renderComponent(AdminVariablesFijasView, state => {
+    state.referencias = [referenciaFija];
+    state.comprobado = true;
+    state.cargando = false;
+    state.busqueda = 'poblacion';
+  });
+  assert.match(html, /variables-fijas\/nueva/);
+  assert.match(html, /variables-fijas\/9007199254740993\/versiones"/);
+  assert.match(html, /variables-fijas\/9007199254740993\/versiones#historial/);
+  assert.match(html, /Paginación de variables fijas/);
+  assert.doesNotMatch(html, /Registrar y autorizar valor/);
 });
 
 test('seleccionar una agrupación conserva las otras ocho opciones del selector', async () => {
@@ -247,6 +294,13 @@ test('el menú lateral conserva el diseño y muestra solo las opciones del perfi
     assert.match(html, /Cuenta de prueba/);
     for (const label of ['Captura', 'Seguimiento', 'Administrador']) {
       assert.equal(html.includes(`>${label}</span>`), expected.includes(label));
+    }
+    assert.equal(html.includes('id="sidebar-admin-menu"'), rol === 'administrador');
+    if (rol !== 'administrador') {
+      for (const name of ['AdministradorActivacion', 'AdministradorVariablesConsolidadas']) {
+        await router.replace({ name });
+        assert.notEqual(router.currentRoute.value.name, name);
+      }
     }
   }
 });
@@ -628,20 +682,29 @@ test('el formulario de Consulta conserva datos ante correo duplicado y permite o
   assert.equal(JSON.parse(requests.at(-1).data).dependencia_id, null);
 });
 
-test('la navegación administrativa reconoce la sección de indicadores al crear o consultar una ficha', async () => {
+test('el menú de administración abre y señala la sección al entrar a fichas, consolidación o activación', async () => {
   auth.initialized = true;
   auth.user = { ...usuario, rol: 'administrador', dependencia_id: null };
   await router.replace('/administrador');
   assert.equal(router.currentRoute.value.name, 'AdministradorUsuarios');
   await router.replace('/administrador/indicadores/nuevo?ver=1');
-  const { state, html } = await renderComponent(AdminView);
-  assert.equal(state.activa('/administrador/indicadores'), true);
-  assert.equal(state.activa('/administrador/usuarios'), false);
-  assert.deepEqual(state.secciones.map(s => s.nombre), ['Usuarios', 'Dependencias', 'Indicadores', 'Variables fijas','Cierres y justificaciones', 'Agrupaciones Temáticas', 'Familias', 'Respaldos por período']);
-  assert.match(html, /aria-label="Secciones de administración"/);
-  assert.match(html, /administrador\/usuarios/);
-  assert.match(html, /administrador\/dependencias/);
-  assert.match(html, /administrador\/indicadores/);
+  const { html } = await renderComponent(MainLayout);
+  assert.match(html, /aria-expanded="true" aria-controls="sidebar-admin-menu"/);
+  const catalogoHref = router.resolve({ name: 'AdministradorIndicadores' }).href;
+  const enlaceCatalogo = html.match(/<a\b[^>]*>/g).find(enlace => enlace.includes(`href="${catalogoHref}"`));
+  assert.match(enlaceCatalogo ?? '', /aria-current="location"/);
+  for (const path of ['usuarios', 'dependencias', 'activacion', 'variables-fijas', 'variables-consolidadas', 'agrupaciones', 'familias', 'cierres', 'respaldos']) {
+    assert.ok(html.includes(`href="${router.resolve(`/administrador/${path}`).href}"`));
+  }
+  for (const [detalle, seccion] of [
+    ['/administrador/indicadores/1/variables?desde=consolidacion', 'variables-consolidadas'],
+    ['/administrador/indicadores/1/activacion', 'activacion']
+  ]) {
+    await router.replace(detalle);
+    const { state } = await renderComponent(MainLayout);
+    assert.equal(state.seccionAdminActiva(`/administrador/${seccion}`), true);
+    assert.equal(state.seccionAdminActiva('/administrador/indicadores'), false);
+  }
   assert.equal(requests.length, 0);
 });
 
@@ -707,6 +770,10 @@ test('variables carga contexto y asigna solo después de confirmar la API, conse
     { data: [{ id: '7', clave: 'PLAN', nombre: 'Planeación', activo: true }] });
   await form.cargar();
   assert.equal(form.hayCambios, false);
+  const consultas = requests.length;
+  await form.guardar();
+  assert.equal(requests.length, consultas);
+  assert.match(form.mensaje, /Variables y dependencias confirmadas/);
   form.variables[0].dependenciaId = '7';
   assert.equal(form.hayCambios, true);
   responses.push({ data: { indicadorId: '1', version: 2, variables: [{ ...entrada, dependenciaId: '7', dependenciaNombre: 'Planeación', dependenciaActiva: true }] } });
@@ -754,11 +821,12 @@ async function metodologiaForm() {
 function cargarMetodologia() {
   const config = structuredClone(configMetodologia);
   config.metodologias[0].regla = Object.fromEntries(Object.entries(config.metodologias[0].regla).reverse());
-  responses.push({ data: fichaMetodologia }, { data: varsMetodologia }, { data: config });
+  responses.push({ data: fichaMetodologia }, { data: varsMetodologia }, { data: config }, { data: [] });
 }
 test('metodología carga la versión guardada y la simulación usa la API sin persistir capturas', async () => {
   const form = await metodologiaForm(); cargarMetodologia(); await form.cargar();
   assert.equal(form.hayCambios, false); assert.equal(form.bloqueado, false);
+  form.continuar();
   form.pruebas.numerador = '90'; form.pruebas.denominador = '100';
   responses.push({ data: { valor: '90.0000', semaforo: 'verde', motivo: null } });
   await form.simular();
@@ -769,6 +837,16 @@ test('metodología carga la versión guardada y la simulación usa la API sin pe
 test('metodología conserva parámetros en conflicto y solo confirma guardado después de la API', async () => {
   const form = await metodologiaForm(); cargarMetodologia(); await form.cargar();
   form.verde = '95';
+  const consultas = requests.length;
+  await form.guardar();
+  assert.equal(requests.length, consultas);
+  form.origenes.numerador.variableId = '';
+  form.continuar();
+  assert.equal(form.enSemaforo, false);
+  form.origenes.numerador.variableId = entrada.id;
+  form.continuar();
+  assert.equal(form.enSemaforo, true);
+  assert.equal(requests.length, consultas);
   responses.push({ status: 409, data: { detail: 'Otra persona guardó una metodología.' } });
   await form.guardar();
   assert.equal(form.verde, '95'); assert.equal(form.configuracion.version, 1); assert.equal(form.mensaje, '');
@@ -778,10 +856,15 @@ test('metodología conserva parámetros en conflicto y solo confirma guardado de
   assert.match(form.mensaje, /Versión 2 guardada/); assert.match(form.mensaje, /inactivo/);
   assert.equal(form.configuracion.metodologias.length, 2); assert.equal(form.hayCambios, false);
   assert.equal(JSON.parse(requests.at(-1).data).versionVariables, 1);
+  const solicitudesTrasGuardar = requests.length;
+  await form.guardar();
+  assert.equal(requests.length, solicitudesTrasGuardar);
+  assert.match(form.mensaje, /configuración guardada/);
 });
 test('una recarga fallida impide guardar o simular con contexto viejo', async () => {
   const form = await metodologiaForm(); cargarMetodologia(); await form.cargar();
   responses.push({ data: fichaMetodologia }, { data: varsMetodologia }, { status: 503, data: { detail: 'Falta SQL 007.' } });
+  responses.push({ data: [] });
   await form.cargar(); assert.equal(form.bloqueado, true);
   const count = requests.length;
   form.verde = '95'; form.pruebas.numerador = '90'; form.pruebas.denominador = '100';
@@ -804,6 +887,7 @@ test('cambiar cálculo y semáforo modifica la configuración que se simula y se
   form.tipoSemaforo = 'bandas_descendentes'; form.amarillo = '10'; form.verde = '5';
   form.pruebas.actual = '120'; form.pruebas.anterior = '100';
   assert.equal(form.reglaValida, true); assert.equal(form.necesitaIntegracion, false);
+  form.continuar();
   responses.push({ data: { valor: '20', semaforo: 'rojo', motivo: null } }); await form.simular();
   const simulated = JSON.parse(requests.at(-1).data);
   assert.equal(simulated.regla.calculo.tipo, 'variacion'); assert.equal(simulated.regla.calculo.numerador, undefined);
@@ -998,6 +1082,14 @@ test('el catálogo ofrece preparación para activos e inactivos sin cargar sus r
     assert.match(html, /indicadores\/1\/activacion/);
     assert.match(html, /indicadores\/2\/activacion/);
     assert.equal((html.match(/>Ver preparación<\/a>/g) ?? []).length, 2);
+    const consolidacion = await renderComponent(AdminIndicadoresView, undefined, { vista: 'consolidacion' });
+    assert.match(consolidacion.html, /<h2\b[^>]*>Variables consolidadas<\/h2>/);
+    assert.match(consolidacion.html, /indicadores\/1\/variables\?desde=consolidacion/);
+    assert.match(consolidacion.html, /Consultar consolidación/);
+    const activacion = await renderComponent(AdminIndicadoresView, undefined, { vista: 'activacion' });
+    assert.match(activacion.html, /<h2\b[^>]*>Preparación y activación<\/h2>/);
+    assert.match(activacion.html, /indicadores\/1\/activacion\?desde=activacion/);
+    assert.match(activacion.html, /Ver activación/);
     assert.equal(requests.length, 0);
   } finally { adminState.indicadores = []; }
 });
